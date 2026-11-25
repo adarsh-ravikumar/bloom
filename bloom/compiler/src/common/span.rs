@@ -2,6 +2,8 @@ use std::fmt;
 
 use oxc_span::Span as OxcSpan;
 
+use crate::common::Source;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Span {
     pub start: usize,
@@ -15,6 +17,15 @@ pub struct Span {
 pub struct SpannedString {
     pub span: Span,
     pub string: String,
+}
+
+impl SpannedString {
+    pub fn from_src(span: Span, src: &Source) -> Self {
+        Self {
+            span,
+            string: src.view_span(span).into(),
+        }
+    }
 }
 
 impl fmt::Display for SpannedString {

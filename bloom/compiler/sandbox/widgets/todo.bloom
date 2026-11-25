@@ -1,68 +1,161 @@
 <script>
-  function uuid4() {
-    return Array.from(
-        { length: 4 },
-        () => Math.floor(Math.random() * 16).toString(16)
-    ).join(""); 
-  }
-
   let items = [];
 
-  function addItem() {
-    let id = uuid4();
-    items.push({id, task, status: undefined});
+  function uuid4() {
+    return Array.from(
+      { length: 8 },
+      () => Math.floor(Math.random() * 16).toString(16)
+    ).join("");
+  }
+
+  function addTask() {
+    if (!task.trim()) return;
+
+    items.push({
+      id: uuid4(),
+      task: task.trim(),
+      status: undefined
+    });
 
     taskInput.clear();
   }
 
-  function findItem(id) {
-      let idx = -1;
-      for (let i = 0; i < items.length; i ++) {
-        const task = items[i];
+  function deleteTask(id) {
+    let index = items.findIndex(item => item.id == id);
 
-        if (task.id == id) {
-           idx = i;
-           break;
-        }
-      }
-
-      return idx;
+    if (index != -1) {
+      items.splice(index, 1);
+    }
   }
 
-  function editItem(id, name) {
-      let toEdit= findItem(id);
-      items[toEdit].task = name;
-  }
+  function toggleTask(id) {
+    let item = items.find(item => item.id == id);
 
-  function deleteItem(id) {
-      let toDel = findItem(id);
-      if (toDel != -1) items.splice(toDel, 1);
-  }
-
-  function markDone(id) {
-    let toMark = findItem(id);
-    items[toMark].status = "done";
+    if (item) {
+      item.status = item.status == "done" ? undefined : "done";
+    }
   }
 </script>
+<column class="todo">
+  <text class="title">Bloom To Do</text>
 
-<:h1>Todo</:h1>
-<row>
-  <input id={taskInput} value:task />
-  <button on:on_button_click={addItem}>Add Item</button>
-</row>
-
-<:h2>Tasks</:h2>
-<column on:long_button_id_name_on_button_click={() => alert("nyet says parent!")}>
-  {#each task {task.id} in items}
-    <task 
-      name={task.task}
-      taskId={task.id}
-      status={task.status}
-      deleteItem={(id) => deleteItem(id)}
-      markDone={(id) => markDone(id)}
-      editName={(id, name) => editItem(id, name)}
-      on:long_button_id_name_on_button_click={() => alert(`hyalo says task "${task.task}" with id "${task.id}"`)}
-      on:another_layer_on_button_click={() => alert(`nyet says task "${task.task}" with id "${task.id}"`)}
+  <row class="composer">
+    <input
+      id={taskInput}
+      value:task
     />
-  {/each}
+
+    <button class="add-button" on:click={addTask}>
+      <:span class="material-symbols-outlined">add</:span>
+    </button>
+  </row>
+
+  {#if items.length == 0}
+    <column class="done">
+      <text class="title">All done!</text>
+      <text>You have no tasks to do</text>
+    </column>
+  {:else}
+    <column class="task-list">
+      {#each item {item.id} in items}
+        <task
+          name={item.task}
+          status={item.status}
+          taskId={item.id}
+          deleteItem={deleteTask}
+          toggleItem={toggleTask}
+        />
+      {/each}
+    </column>
+  {/if}
+
+  <column class="summary">
+    <text>
+      {items.filter(item => item.status == "done").length}
+      out of {items.length} task{items.length != 1 ? "s" : ""} completed
+    </text>
+
+    <text class="hint">
+      Small steps every day add up to something extraordinary.
+    </text>
+  </column>
 </column>
+
+<style>
+  .todo {
+    width: 100%;
+    max-width: 440px;
+    margin: 0 auto;
+    padding: 32px 24px;
+    font-family: Inter, sans-serif;
+    color: #252525;
+  }
+
+  .title {
+    font-size: 22px;
+    font-weight: 650;
+    margin: 0 0 22px;
+  }
+
+  .composer {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .composer input {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid #dedede;
+    border-radius: 9px;
+    padding: 11px 13px;
+    font-size: 13px;
+    outline: none;
+  }
+
+  .composer input:focus {
+    border-color: #999;
+  }
+
+  .add-button {
+    width: 38px;
+    height: 38px;
+    border: none;
+    border-radius: 9px;
+    background: #303030;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .task-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .summary {
+    margin-top: 20px;
+    font-size: 12px;
+    color: #555;
+  }
+
+  .summary p {
+    margin: 0 0 6px;
+  }
+
+  .hint {
+    color: #999;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  .done {
+    text-align: center;
+    .title {
+        margin-bottom: 5px;
+    }
+  }
+</style>

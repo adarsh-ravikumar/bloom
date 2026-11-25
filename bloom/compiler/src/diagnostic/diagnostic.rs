@@ -36,8 +36,8 @@ pub enum DiagnosticClass {
     MismatchedControl,
     UnknownControlCase,
     UnexpectedControlExpression,
-    MultipleScriptTags,
-    NestedScriptTag,
+    MultipleGuestTags,
+    NestedGuestTag,
 
     // Preprocessor
     PreprocessorUnknownDirective,
@@ -64,8 +64,8 @@ impl DiagnosticClass {
             Self::ExpectedControlEnd => "E012",
             Self::UnknownControlCase => "E013",
             Self::UnexpectedControlExpression => "E014",
-            Self::MultipleScriptTags => "E015",
-            Self::NestedScriptTag => "E016",
+            Self::MultipleGuestTags => "E015",
+            Self::NestedGuestTag => "E016",
 
             // 1xx => Preprocessor
             Self::PreprocessorUnknownDirective => "E101",

@@ -8,7 +8,6 @@ use crate::{
         Expression, ExpressionId, Module, ModuleMemberType, ModuleMetadata,
     },
     parser::{ScriptAnalyzer, nodes::*},
-    utils,
 };
 
 #[derive(Default)]
@@ -43,10 +42,10 @@ pub struct Parser<'a> {
     current_platform_tag_type: Option<PlatformNamespace>,
 }
 
-const COMMAND: &'static str = "command";
-const EVENT: &'static str = "event";
-const REACTIVE: &'static str = "reactive";
-const RESERVED_TAGS: [&'static str; 2] = ["panel", "slot"];
+const COMMAND: &str = "command";
+const EVENT: &str = "event";
+const REACTIVE: &str = "reactive";
+const RESERVED_TAGS: [&str; 2] = ["panel", "slot"];
 
 impl<'a> Parser<'a> {
     pub fn new(src: &'a Source, module: &'a mut Module) -> Self {
@@ -141,7 +140,8 @@ impl<'a> Parser<'a> {
 
             for &item in set {
                 if self.eat(item) {
-                    self.restore(pos); // we restore, as we do not intend to eat the sync token
+                    // NOTE: refer 2.1.5.1
+                    self.restore(pos);
                     return;
                 }
             }
@@ -157,27 +157,27 @@ impl<'a> Parser<'a> {
         loop {
             let cur = self.peek(0);
 
+            // NOTE: refer 2.2.1
+            if !parts.is_empty()
+                && (cur == b'<'
+                    || (cur == b'{'
+                        && matches!(self.peek(1), b'#' | b'/' | b':')))
+            {
+                nodes.push(FragmentNode::Parts(std::mem::take(&mut parts)));
+            }
+
             match cur {
                 0 => break,
 
                 b'<' => {
-                    if !parts.is_empty() {
-                        nodes.push(FragmentNode::Parts(std::mem::take(
-                            &mut parts,
-                        )));
-                    }
-
                     if self.eat("<!--") {
                         self.parse_comment();
                         continue;
                     }
 
                     if self.peek(1) == b'/' {
+                        // NOTE: refer 2.2.2
                         if expected_end.contains(&FragmentEnd::Tag) {
-                            // we have spotted an end tag.
-                            // we must return whatever we have parsed as the fragment.
-                            // the caller is expected to handle the end tag
-                            // cursor points to the '<'
                             return Fragment { nodes };
                         } else {
                             self.handle_stray_closing_tag();
@@ -185,17 +185,35 @@ impl<'a> Parser<'a> {
                         }
                     }
 
-                    // parse tag
                     let (tag, is_self_closing) = self.parse_open_tag();
 
+                    // NOTE: refer 2.2.3
                     if tag.name.namespace.is_none()
                         && tag.name.name.string == "script"
                     {
-                        self.parse_script_tag(&tag.name)
+                        if let Some(script) = &self.script {
+                            self.emit_multiple_guest_tags(
+                                script.open,
+                                tag.name.span(),
+                                "script",
+                            );
+                        }
+
+                        self.script =
+                            Some(self.parse_guest_tag(&tag.name, "script"));
                     } else if tag.name.namespace.is_none()
                         && tag.name.name.string == "style"
                     {
-                        self.parse_style_tag(&tag.name)
+                        if let Some(style) = &self.style {
+                            self.emit_multiple_guest_tags(
+                                style.open,
+                                tag.name.span(),
+                                "style",
+                            );
+                        }
+
+                        self.style =
+                            Some(self.parse_guest_tag(&tag.name, "style"));
                     } else {
                         nodes.push(self.parse_tag(tag, is_self_closing))
                     }
@@ -203,47 +221,21 @@ impl<'a> Parser<'a> {
 
                 b'{' => {
                     if self.peek(1) == b'#' {
-                        if !parts.is_empty() {
-                            nodes.push(FragmentNode::Parts(std::mem::take(
-                                &mut parts,
-                            )));
-                        }
-
                         nodes.push(self.parse_control());
                     } else if self.peek(1) == b'/' {
-                        if !parts.is_empty() {
-                            nodes.push(FragmentNode::Parts(std::mem::take(
-                                &mut parts,
-                            )));
-                        }
-
+                        // NOTE: refer 2.2.2
                         if expected_end.contains(&FragmentEnd::ControlEnd) {
-                            // we have spotted an end tag.
-                            // we must return whatever we have parsed as the fragment.
-                            // the caller is expected to handle the end of control block
-                            // cursor points to the '{'
                             return Fragment { nodes };
                         } else {
                             self.handle_stray_closing_control_block();
                             return Fragment { nodes };
                         }
                     } else if self.peek(1) == b':' {
-                        if !parts.is_empty() {
-                            nodes.push(FragmentNode::Parts(std::mem::take(
-                                &mut parts,
-                            )));
-                        }
-
+                        // NOTE: refer 2.2.2
                         if expected_end.contains(&FragmentEnd::ControlCase) {
-                            // we have spotted an end tag.
-                            // we must return whatever we have parsed as the fragment.
-                            // the caller is expected to handle the end of control block
-                            // cursor points to the '{'
                             return Fragment { nodes };
                         } else {
-                            self.emit_stray_control_case();
-                            self.synchronize(&["\n", "}"]);
-                            self.eat("}");
+                            self.handle_stray_control_case();
                             continue;
                         }
                     } else {
@@ -280,10 +272,12 @@ impl<'a> Parser<'a> {
     fn parse_text(&mut self, delim: &[u8]) -> Option<String> {
         let start = self.pos;
 
+        // NOTE: refer 2.3.1
         while !delim.contains(&self.peek(0)) && self.peek(0) != 0 {
             self.consume(1);
         }
 
+        // NOTE: refer 2.3.2
         let is_empty = self.src.view(start, self.pos).trim().is_empty();
 
         if !is_empty {
@@ -334,9 +328,8 @@ impl<'a> Parser<'a> {
     }
 
     fn identify_guest_boundary(&mut self, delim: &str) -> SpannedString {
-        // goal of the method is to correctly find the end of a JS expression
-        // expects that current pointer is at the start of the expr
-        let mut num_braces = 0usize;
+        // NOTE: refer 2.4.1
+        let mut num_brackets = 0usize;
         let mut quote: Option<u8> = None;
 
         let start = self.pos;
@@ -345,7 +338,7 @@ impl<'a> Parser<'a> {
             let cur = self.peek(0);
 
             let may_restore_to = self.pos;
-            if num_braces == 0 && quote.is_none() && self.eat(delim) {
+            if num_brackets == 0 && quote.is_none() && self.eat(delim) {
                 self.restore(may_restore_to);
                 return if start == self.pos
                     || self.src.view(start, self.pos).trim().is_empty()
@@ -363,15 +356,11 @@ impl<'a> Parser<'a> {
             if cur == 0 {
                 // we have exhausted the expression until EOF
                 // this may or may not be intended but we do know that we are yet to find the delimiter.
-                // this error is NOT a concern of the embedded scanner. the caller is expected to resolve it.
+                // this error is NOT a concern of the guest scanner. the caller is expected to resolve it.
                 return SpannedString::default();
             }
 
             let cur_is_quote = matches!(cur, b'"' | b'\'' | b'`');
-            // we don't handle the template literal case separately.
-            // the JS/TS parser can later take over for that.
-            // the string handling guarantees that all the braces within the literal are skipped
-            // and that is the only case we genuienly care about
 
             if cur_is_quote {
                 if quote.is_none() {
@@ -391,7 +380,7 @@ impl<'a> Parser<'a> {
             }
 
             // handle comments
-            if cur == b'/' {
+            if quote.is_none() && cur == b'/' {
                 if self.peek(1) == b'/' {
                     self.consume(2);
 
@@ -424,13 +413,16 @@ impl<'a> Parser<'a> {
                 continue;
             }
 
-            // handle braces
-            if cur == b'{' && quote.is_none() {
-                num_braces += 1;
+            // handle brackets
+            if matches!(cur, b'{' | b'(' | b'[') && quote.is_none() {
+                num_brackets += 1;
             }
 
-            if cur == b'}' && num_braces > 0 && quote.is_none() {
-                num_braces -= 1;
+            if matches!(cur, b'}' | b')' | b']')
+                && num_brackets > 0
+                && quote.is_none()
+            {
+                num_brackets -= 1;
             }
 
             self.consume(1);
@@ -461,7 +453,7 @@ impl<'a> Parser<'a> {
     fn parse_ident(&mut self, delim: &[u8]) -> SpannedString {
         let start = self.pos;
 
-        if !matches!(self.peek(0), b'a'..b'z' | b'A'..b'Z' | b'_') {
+        if !matches!(self.peek(0), b'a'..b'z' | b'A'..b'Z' | b'_' | b'$') {
             let mut sync_set = delim
                 .iter()
                 .map(|&b| Self::byte_to_str(b))
@@ -485,7 +477,7 @@ impl<'a> Parser<'a> {
                 break;
             }
 
-            let is_valid_char = matches!(cur, b'a'..b'z' | b'A'..b'Z' | b'0'..b'9' | b'$' | b'-' | b'_');
+            let is_valid_char = matches!(cur, b'a'..b'z' | b'A'..b'Z' | b'0'..b'9' | b'$' | b'_');
 
             if !is_valid_char {
                 let mut sync_set = delim
@@ -511,6 +503,8 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_tag_name(&mut self) -> TagName {
+        // NOTE: refer 1.3.1.1
+
         let name_start = self.pos; // record for diagnostics
         let mut tag_name = TagName::default();
 
@@ -587,24 +581,23 @@ impl<'a> Parser<'a> {
         let attributes = self.parse_attributes();
 
         // self closing
-        let self_closing = self.eat("/>");
+        let mut is_self_closing = false;
+        let may_be_self_closing = self.eat("/");
 
-        // we have an open tag.
-        if !self_closing {
-            self.open_tags.push(tag_name.clone());
-        }
-
-        if !self_closing && !self.eat(">") {
-            // we failed to establish the opening-tag boundary.
-            // attribute diagnostics were hence producced speculatively and can no longer be
-            // trusted, because we don't know that we were actually parsing a well-delimitied
-            // attribute list. remove all errors emitted by `parse_attrbiutes`.
-
+        // NOTE: refer 2.6.1.1
+        if !self.eat(">") {
             while self.diagnostics.len() > diag_pos_before_attribs {
                 self.diagnostics.pop();
             }
-
             self.emit_expect_open_tag_end(tag_open_pos);
+        } else {
+            // set explicitly because `is_self_closing = may_be_self_closing` is semantically nonsensical
+            is_self_closing = if may_be_self_closing { true } else { false };
+        }
+
+        // we have an open tag.
+        if !is_self_closing {
+            self.open_tags.push(tag_name.clone());
         }
 
         (
@@ -613,7 +606,7 @@ impl<'a> Parser<'a> {
                 attributes,
                 fragment: None,
             },
-            self_closing,
+            is_self_closing,
         )
     }
 
@@ -672,14 +665,9 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_attributes(&mut self) -> Vec<Attribute> {
-        let mut attributes = Vec::new();
+        // NOTE: refer 1.3.1.2
 
-        // attributes can be of one of the following kinds
-        // name
-        // name={}
-        // name="..."
-        // name='...'
-        // {...}
+        let mut attributes = Vec::new();
 
         while !matches!(self.peek(0), b'>' | b'<' | b'/') && self.peek(0) != 0 {
             self.consume_whitespace();
@@ -784,12 +772,9 @@ impl<'a> Parser<'a> {
     fn parse_close_tag(&mut self, matching_name: &TagName) {
         let tag_start = self.pos;
 
-        // this is a defensive grammar assertion.
-        // this case should ideally NEVER occur. but if it does, that means the parser has failed
-        // to validate the closing conditions, and hence we must expect garbage.
         if !self.eat("</") {
-            self.emit_expected_close_tag();
-            self.synchronize(&[">", "\n", "<"]);
+            self.emit_expected_close_tag(matching_name.string());
+            self.synchronize(&[">", "\n", "<", "}", "{"]);
             return;
         }
 
@@ -842,7 +827,9 @@ impl<'a> Parser<'a> {
         mut tag: Tag,
         is_self_closing: bool,
     ) -> FragmentNode {
-        // register dependencies
+        // NOTE: refer 2.6.0.1
+        //
+        // register dependency
         match tag.name.namespace {
             Some(TagNamespace::Custom(_)) => {
                 // TODO: add support for custom namespaces
@@ -931,7 +918,6 @@ impl<'a> Parser<'a> {
         self.consume_whitespace();
 
         let closing_name = self.parse_tag_name();
-        let closing_span = closing_name.span();
 
         // we will synchronize to either '>' or a whitespace
         self.synchronize(&[">", " ", "\n", "\t"]);
@@ -945,7 +931,7 @@ impl<'a> Parser<'a> {
             if closing_name.is_name_match(&open) {
                 candidate_exists = true;
 
-                self.last_closed_tag = closing_name;
+                self.last_closed_tag = closing_name.clone();
 
                 // we push it back to the open_controls stack as the actual control
                 // block to which the tag belongs to will consume it
@@ -958,7 +944,10 @@ impl<'a> Parser<'a> {
             // we have found a match. we can now report the unclosed control block,
             // pop it, and restore the cursor
             let open = self.open_controls.pop().unwrap();
-            self.emit_unclosed_control(open, closing_span);
+            self.emit_unclosed_control(
+                &SpannedString::from_src(open, self.src),
+                &closing_name.name,
+            );
             self.restore(restore_pos);
         } else {
             // no match. actual stray.
@@ -1036,6 +1025,12 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn handle_stray_control_case(&mut self) {
+        self.emit_stray_control_case();
+        self.synchronize(&["\n", "}"]);
+        self.eat("}");
+    }
+
     fn parse_control(&mut self) -> FragmentNode {
         let start = self.pos;
 
@@ -1058,8 +1053,8 @@ impl<'a> Parser<'a> {
             "if" => self.parse_control_if(start, name.span),
             "each" => self.parse_control_each(start),
             _ => {
-                // unknown control block
-                unreachable!()
+                // TODO: diagnostics
+                panic!("unknown control block");
             }
         };
 
@@ -1067,7 +1062,13 @@ impl<'a> Parser<'a> {
         // the current block was never closed
         if self.peek(0) == 0 {
             if self.last_closed_control.start > name.span.start {
-                self.emit_unclosed_control(name.span, self.last_closed_control);
+                self.emit_unclosed_control(
+                    &name,
+                    &SpannedString::from_src(
+                        self.last_closed_control,
+                        &self.src,
+                    ),
+                );
             } else {
                 self.emit_unclosed_control_eof(name.span);
             }
@@ -1082,7 +1083,7 @@ impl<'a> Parser<'a> {
         if !self.open_controls.is_empty()
             && self.open_controls.last().unwrap() == &name.span
         {
-            self.parse_control_block_close(name.span);
+            self.parse_control_block_close(name);
         }
 
         FragmentNode::Control(control_block)
@@ -1105,23 +1106,19 @@ impl<'a> Parser<'a> {
         is_valid
     }
 
-    fn parse_control_block_close(&mut self, name: Span) {
+    fn parse_control_block_close(&mut self, name: SpannedString) {
         let close_start = self.pos;
 
-        // this is a defensive grammar assertion.
-        // this case should ideally NEVER occur. but if it does, that means the parser has failed
-        // to validate the closing conditions, and hence we must expect garbage.
         if !self.eat("{/") {
-            self.emit_expected_close_tag();
-            self.synchronize(&["}", "\n", "{"]);
+            self.emit_expected_close_control_block(&name.string);
+            self.synchronize(&["}", "\n", "{", ">", "<"]);
             return;
         }
 
         self.consume_whitespace();
 
         let closing_name_start = self.pos;
-        let is_valid_closing =
-            self.is_valid_control_terminator(self.src.view_span(name));
+        let is_valid_closing = self.is_valid_control_terminator(&name.string);
 
         if is_valid_closing {
             self.eat("}");
@@ -1138,7 +1135,10 @@ impl<'a> Parser<'a> {
 
         // ending does NOT match.
         self.synchronize(&["}", " ", "\n"]);
-        let closing_name = Span::new(closing_name_start, self.pos);
+        let closing_name = SpannedString::from_src(
+            Span::new(closing_name_start, self.pos),
+            &self.src,
+        );
 
         self.consume_whitespace();
 
@@ -1148,9 +1148,9 @@ impl<'a> Parser<'a> {
         while !self.open_controls.is_empty() {
             let open = self.open_controls.pop().unwrap();
 
-            if self.src.view_span(closing_name) == self.src.view_span(open) {
+            if closing_name.string == self.src.view_span(open) {
                 candidate_exists = true;
-                self.last_closed_control = closing_name;
+                self.last_closed_control = closing_name.span;
 
                 // we push it back to the open_tags stack as the actual widget
                 // to which the tag belongs to will consume it
@@ -1160,17 +1160,17 @@ impl<'a> Parser<'a> {
         }
 
         if candidate_exists {
-            self.emit_unclosed_control(name, closing_name);
+            self.emit_unclosed_control(&name, &closing_name);
             self.restore(close_start);
             return;
         } else {
-            self.emit_mismatched_control(name, closing_name);
+            self.emit_mismatched_control(&name, &closing_name);
         }
 
         // pop the currently open tag
         self.open_controls.pop();
 
-        if self.last_closed_control == closing_name {
+        if self.last_closed_control == closing_name.span {
             self.last_closed_control = EMPTY_SPAN;
         }
 
@@ -1410,7 +1410,37 @@ impl<'a> Parser<'a> {
             self.emit_unclosed_control_header(control_start, "each"); // reaches fatal EOF
         }
 
-        let body = self.parse_fragment(&[FragmentEnd::ControlEnd]);
+        let body = self.parse_fragment(&[
+            FragmentEnd::ControlEnd,
+            FragmentEnd::ControlCase,
+        ]);
+
+        let case_start = self.pos;
+        let is_case = self.eat("{:");
+
+        self.consume_whitespace();
+
+        let mut else_start: Span = Span::default();
+        let mut else_body: Option<Fragment> = None;
+
+        if is_case {
+            if self.is_valid_control_terminator("else") {
+                else_start = Span::new(case_start, self.pos);
+                else_body = Some(self.parse_else(else_start));
+
+                if !self.eat("{/") {
+                    // TODO: diagnostics
+                    println!("Expected control expression close");
+                }
+            }
+
+            // invalid case
+            self.synchronize(&[" ", "\n"]); // sync to possible end of case name
+            self.emit_unknown_control_case(case_start, &["else"]);
+
+            // sync to the the start of the closing case
+            self.synchronize(&["{/"]); // sync to possible end of case name
+        }
 
         self.context_vars.pop();
 
@@ -1419,22 +1449,23 @@ impl<'a> Parser<'a> {
             context,
             key,
             body,
+            else_body,
         })
     }
 
-    fn parse_script_tag(&mut self, open: &TagName) {
-        if let Some(script) = &self.script {
-            self.emit_multiple_script_tags(script.open, open.span());
-        }
-
+    fn parse_guest_tag(
+        &mut self,
+        open: &TagName,
+        guest_name: &'static str,
+    ) -> GuestSource {
         if let Some(tag) = self.open_tags.last()
             && tag != open
         {
-            self.emit_nested_script_tag(open.span(), tag.span());
+            self.emit_nested_guest_tag(open.span(), tag.span(), guest_name);
         }
 
         if let Some(&control) = self.open_controls.last() {
-            self.emit_nested_script_tag(open.span(), control);
+            self.emit_nested_guest_tag(open.span(), control, guest_name);
         }
 
         let source = self.identify_guest_boundary("</");
@@ -1447,45 +1478,10 @@ impl<'a> Parser<'a> {
 
         self.parse_close_tag(open);
 
-        self.script = Some(GuestSource {
+        GuestSource {
             open: open.span(),
             source,
-        });
-    }
-
-    fn parse_style_tag(&mut self, open: &TagName) {
-        if let Some(style) = &self.style {
-            // TODO: diagnostics
-            println!("Multiple style tags");
         }
-
-        if let Some(tag) = self.open_tags.last()
-            && tag != open
-        {
-            // TODO: diagnostics
-            println!("Style tag cannot be nested");
-        }
-
-        if let Some(&control) = self.open_controls.last() {
-            self.emit_nested_script_tag(open.span(), control);
-            // TODO: diagnostics
-            println!("Style tag cannot be nested");
-        }
-
-        let source = self.identify_guest_boundary("</");
-
-        self.consume_whitespace();
-
-        if self.peek(0) == 0 {
-            self.emit_unclosed_tag_eof(open.span()); // reach fatal eof
-        }
-
-        self.parse_close_tag(open);
-
-        self.style = Some(GuestSource {
-            open: open.span(),
-            source,
-        });
     }
 
     fn preprocess_script(

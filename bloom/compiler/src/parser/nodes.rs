@@ -150,6 +150,7 @@ pub struct EachControl {
     pub context: SpannedString,
     pub body: Fragment,
     pub key: Option<ExpressionId>,
+    pub else_body: Option<Fragment>,
 }
 
 // Attribute

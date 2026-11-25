@@ -1,5 +1,5 @@
 use crate::{
-    common::Span,
+    common::{Span, SpannedString},
     diagnostic::{
         Diagnostic, DiagnosticClass, DiagnosticSeverity, IdentType, Label,
         LabelKind,
@@ -404,7 +404,7 @@ impl<'a> Parser<'a> {
         });
     }
 
-    pub fn emit_expected_close_tag(&mut self) {
+    pub fn emit_expected_close_tag(&mut self, name: &str) {
         self.diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Error,
             class: DiagnosticClass::ExpectedToken,
@@ -412,7 +412,23 @@ impl<'a> Parser<'a> {
             location: Span::new(self.pos, self.pos),
             labels: vec![Label {
                 span: Span::new(self.pos, self.pos),
-                msg: "expected `</` here".into(),
+                msg: format!("expected `</{name}>` here"),
+                kind: LabelKind::Primary,
+                paranthesise: false,
+            }],
+            notes: vec![],
+        });
+    }
+
+    pub fn emit_expected_close_control_block(&mut self, name: &str) {
+        self.diagnostics.push(Diagnostic {
+            severity: DiagnosticSeverity::Error,
+            class: DiagnosticClass::ExpectedToken,
+            msg: "expected control block closing".into(),
+            location: Span::new(self.pos, self.pos),
+            labels: vec![Label {
+                span: Span::new(self.pos, self.pos),
+                msg: format!("expected `{{/{name}}}` here"),
                 kind: LabelKind::Primary,
                 paranthesise: false,
             }],
@@ -480,7 +496,11 @@ impl<'a> Parser<'a> {
         });
     }
 
-    pub fn emit_mismatched_control(&mut self, open: Span, close: Span) {
+    pub fn emit_mismatched_control(
+        &mut self,
+        open: &SpannedString,
+        close: &SpannedString,
+    ) {
         if self.reached_fatal_eof() {
             return;
         }
@@ -489,16 +509,16 @@ impl<'a> Parser<'a> {
             severity: DiagnosticSeverity::Error,
             class: DiagnosticClass::MismatchedControl,
             msg: "mismatched closing block".into(),
-            location: close,
+            location: close.span,
             labels: vec![
                 Label {
-                    span: close,
+                    span: close.span,
                     msg: "closing block does not match".into(),
                     kind: LabelKind::Primary,
                     paranthesise: false,
                 },
                 Label {
-                    span: open,
+                    span: open.span,
                     msg: format!("block starts here"),
                     kind: LabelKind::Secondary,
                     paranthesise: false,
@@ -652,21 +672,25 @@ impl<'a> Parser<'a> {
         });
     }
 
-    pub fn emit_unclosed_control(&mut self, open: Span, close: Span) {
+    pub fn emit_unclosed_control(
+        &mut self,
+        open: &SpannedString,
+        close: &SpannedString,
+    ) {
         if self.reached_fatal_eof() {
             return;
         }
 
-        let name = self.src.view_span(open);
+        let name = &open.string;
 
         self.diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Error,
             class: DiagnosticClass::UnclosedControl,
             msg: format!("this `{name}` control block was never closed"),
-            location: open,
+            location: open.span,
             labels: vec![
                 Label {
-                    span: open,
+                    span: open.span,
                     msg: format!(
                         "this `{name}` control block was never closed"
                     ),
@@ -674,8 +698,8 @@ impl<'a> Parser<'a> {
                     paranthesise: false,
                 },
                 Label {
-                    span: close,
-                    msg: format!("{} closed here", self.src.view_span(close)),
+                    span: close.span,
+                    msg: format!("{} closed here", close.string),
                     kind: LabelKind::Secondary,
                     paranthesise: false,
                 },
@@ -748,10 +772,11 @@ impl<'a> Parser<'a> {
         });
     }
 
-    pub fn emit_multiple_script_tags(
+    pub fn emit_multiple_guest_tags(
         &mut self,
-        first_script_open: Span,
-        second_script_open: Span,
+        first_guest_open: Span,
+        second_guest_open: Span,
+        guest_name: &'static str,
     ) {
         if self.reached_fatal_eof() {
             return;
@@ -759,19 +784,19 @@ impl<'a> Parser<'a> {
 
         self.diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Error,
-            class: DiagnosticClass::MultipleScriptTags,
-            msg: "widget can only have one <script> tag".into(),
-            location: second_script_open,
+            class: DiagnosticClass::MultipleGuestTags,
+            msg: format!("modules can only have one <{guest_name}> tag"),
+            location: second_guest_open,
             labels: vec![
                 Label {
-                    span: first_script_open,
-                    msg: "first <script> tag declared here".into(),
+                    span: first_guest_open,
+                    msg: format!("first <{guest_name}> tag declared here"),
                     kind: LabelKind::Secondary,
                     paranthesise: false,
                 },
                 Label {
-                    span: second_script_open,
-                    msg: "another <script> tag declared here".into(),
+                    span: second_guest_open,
+                    msg: format!("another <{guest_name}> tag declared here"),
                     kind: LabelKind::Primary,
                     paranthesise: false,
                 },
@@ -780,10 +805,11 @@ impl<'a> Parser<'a> {
         })
     }
 
-    pub fn emit_nested_script_tag(
+    pub fn emit_nested_guest_tag(
         &mut self,
-        script_span: Span,
+        guest_span: Span,
         outer_span: Span,
+        guest_name: &'static str,
     ) {
         if self.reached_fatal_eof() {
             return;
@@ -791,9 +817,11 @@ impl<'a> Parser<'a> {
 
         self.diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Error,
-            class: DiagnosticClass::NestedScriptTag,
-            msg: "<script> tags cannot be nested".into(),
-            location: script_span,
+            class: DiagnosticClass::NestedGuestTag,
+            msg: format!(
+                "<{guest_name}> tags cannot occur as children of other tags"
+            ),
+            location: guest_span,
             labels: vec![
                 Label {
                     span: outer_span,
@@ -802,17 +830,18 @@ impl<'a> Parser<'a> {
                     paranthesise: false,
                 },
                 Label {
-                    span: script_span,
-                    msg: "nested <script> tag declared here".into(),
+                    span: guest_span,
+                    msg: format!("nested <{guest_name}> tag declared here"),
                     kind: LabelKind::Primary,
                     paranthesise: false,
                 },
             ],
-            notes: vec![
-                "<script> tags must be declared at the top level".into(),
-            ],
+            notes: vec![format!(
+                "<{guest_name}> tags must be declared at the top level"
+            )],
         });
     }
+
     pub fn emit_preprocessor_unknown_directive(
         &mut self,
         start: usize,
@@ -920,4 +949,6 @@ impl<'a> Parser<'a> {
         ],
     })
     }
+
+    pub fn emit_expected_tag_name_after_namespace(&mut self) {}
 }

@@ -1,65 +1,88 @@
 <script>
   export let name: string;
-  export let taskId: string;
   export let status: string;
-  export let deleteItem: (string) => void;
-  export let markDone: (string) => void;
-  export let editName: (string, string) => void;
-
-  let isEditing = false;
-  let value;
-
-  function edit () {
-    if (isEditing) {
-      isEditing = false;
-      editName(taskId, value);
-      return;
-    }
-
-    isEditing = true;
-  }
+  export let taskId: string;
+  export let deleteItem;
+  export let toggleItem;
 </script>
 
-<row>
-  {#if status == "done"}
-    <text> Task Completed! </text>
-  {:else}
-    <text> In Progress </text>
-  {/if}
-
-  <column id={anotherLayer} on:long_button_id_name_on_button_click>
-    {#if isEditing}
-      <input value:value={name} />
+<row class="task {status == "done" ? "completed" : ""}">
+  <button
+    class="checkbox"
+    on:click={() => toggleItem(taskId)}
+  >
+    {#if status == "done"}
+      <:span class="material-symbols-outlined">check_box</:span>
     {:else}
-      <text>
-        {#if status == "done"}
-          <:s> {name} </:s>
-        {:else}
-          {name}
-        {/if}
-      </text>
-    {/if}
-    <text>(id = {taskId})</text>
-    {status}
-  </column>
-
-  <button on:on_button_click={edit}>
-    {#if isEditing}
-      Save
-    {:else}
-      Edit
+      <:span class="material-symbols-outlined">check_box_outline_blank</:span>
     {/if}
   </button>
 
-  <button on:on_button_click={() => deleteItem(taskId)}>
-    Delete
-  </button>
+  <:span class="task-name">
+    {name}
+  </:span>
 
-  <button on:on_button_click={() => markDone(taskId)}>
-    Mark Done
-  </button>
-
-  <button id={longButtonIdName} on:on_button_click>
-    Say Hyalo!
+  <button
+    class="delete-button"
+    on:click={() => deleteItem(taskId)}
+  >
+    <:span class="material-symbols-outlined">close</:span>
   </button>
 </row>
+
+<style>
+  .task {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 0 10px;
+    border: 1px solid #dedede;
+    border-radius: 9px;
+    background: white;
+    transition: background 150ms ease;
+  }
+
+  .checkbox,
+  .delete-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .checkbox {
+    color: #555;
+    font-size: 18px;
+  }
+
+  .task-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .completed .task-name {
+    color: #999;
+    text-decoration: line-through;
+  }
+
+  .completed {
+    background: #fafafa;
+  }
+
+  .delete-button {
+    color: #777;
+    font-size: 16px;
+    opacity: 0.7;
+  }
+
+  .delete-button:hover {
+    color: #d44;
+    opacity: 1;
+  }
+</style>

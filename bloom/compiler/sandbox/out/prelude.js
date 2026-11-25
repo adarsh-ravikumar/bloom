@@ -364,16 +364,20 @@ class EventMap {
 
 class Widget {
   constructor(buildRoot = true) {
-    if (buildRoot) {
-      this.root = document.createElement("div");
-      this.root.className = "widget";
-    }
-
     this.slot = {};
 
     this._cleanup = [];
     this._children = [];
     this._destroyed = false;
+
+    this._classes = new Map();
+    this._classSubscriptions = new Map();
+    this._classAttributeSource = Symbol("class-attribute");
+
+    if (buildRoot) {
+      this.root = document.createElement("div");
+      this.setClasses("BLOOM-INTRINSIC", "widget");
+    }
   }
 
   appendChild(child) {
@@ -381,8 +385,64 @@ class Widget {
     this._children.push(child);
   }
 
+  setClasses(source, value) {
+    this._classes.set(
+      source,
+      new Set(value.split(/\s+/).filter(Boolean))
+    );
+
+    this.syncClasses();
+  }
+
+  syncClasses() {
+    const classes = new Set();
+
+    for (const contribution of this._classes.values()) {
+      for (const cls of contribution) {
+        classes.add(cls);
+      }
+    }
+
+    this.root.className = [...classes].join(" ");
+  }
+  setClassAttribute(value) {
+    const source = this._classAttributeSource;
+
+    if (this._classSubscriptions.has(source)) {
+      this._classSubscriptions.get(source)();
+      this._classSubscriptions.delete(source);
+    }
+
+    if (value instanceof State) {
+      const update = (v) => this.setClasses(source, v);
+
+      update(value.value);
+      value.subscribe(update);
+
+      const cleanup = () => value.unsubscribe(update);
+      this._classSubscriptions.set(source, cleanup);
+      this._cleanup.push(cleanup);
+    } else {
+      this.setClasses(source, value);
+    }
+  }
+  setRoot(widget) {
+    for (const [source, classes] of widget._classes) {
+      this._classes.set(source, classes);
+    }
+
+    widget._classes = this._classes;
+
+    this.root = widget.root;
+    this.syncClasses();
+  }
+
   setAttribute(attribute, value) {
-    this[attribute] = value;
+    if (attribute == "class") {
+      this.setClassAttribute(value);
+    } else {
+      this[attribute] = value;
+    }
   }
 
   build() { }
@@ -421,7 +481,7 @@ class Parts extends Widget {
     this.root = document.createDocumentFragment();
 
     parts.forEach((part) => {
-      const item = document.createElement("span");
+      let item = document.createTextNode("");
 
       if (part instanceof State) {
         item.textContent = part.value;
@@ -434,7 +494,6 @@ class Parts extends Widget {
 
         this._cleanup.push(() => {
           part.unsubscribe(update);
-          part.destroy();
         });
       } else {
         item.textContent = part;
@@ -470,20 +529,23 @@ class Platform extends Widget {
   }
 
   setAttribute(attribute, value) {
-    if (value instanceof State) {
-      this.root.setAttribute(attribute, value.value);
-
-      const update = (v) => {
-        this.root.setAttribute(attribute, v);
-      };
-      value.subscribe(update)
-
-      this._cleanup.push(() => {
-        value.unsubscribe(update);
-        value.destroy();
-      })
+    if (attribute == "class") {
+      this.setClassAttribute(value);
     } else {
-      this.root.setAttribute(attribute, value);
+      if (value instanceof State) {
+        this.root.setAttribute(attribute, value.value);
+
+        const update = (v) => {
+          this.root.setAttribute(attribute, v);
+        };
+        value.subscribe(update)
+
+        this._cleanup.push(() => {
+          value.unsubscribe(update);
+        })
+      } else {
+        this.root.setAttribute(attribute, value);
+      }
     }
   }
 }

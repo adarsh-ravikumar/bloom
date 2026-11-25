@@ -8,6 +8,7 @@ pub struct ExpressionAnalyzer<'a> {
     interface_delta: &'a HashMap<String, ModuleMetadata>,
 }
 
+// TODO: do NOT allow `id` and `class` as global members in a module
 impl<'a> ExpressionAnalyzer<'a> {
     pub fn new(interface_delta: &'a HashMap<String, ModuleMetadata>) -> Self {
         Self { interface_delta }

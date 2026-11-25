@@ -1,12 +1,29 @@
 <script>
   #event
-  function onButtonClick (e) {
+  function click(e) {
     return e.button;
   }
 </script>
 
-<:button on:click={(e) => onButtonClick(e)}>
+<:button on:click={(e) => click(e)}>
   <slot />
 </:button>
+
+<style>
+  button {
+    background: black;
+    border: none;
+    border-radius: 0.25rem;
+    padding: 0.5rem 1rem;
+    color: white;
+    cursor: pointer;
+    scale: 1;
+    transition: all 0.2s ease;
+
+    &:hover {
+      scale: 1.05;
+    }
+  }
+</style>
 
 
