@@ -120,33 +120,33 @@ impl<'a> AttributeAnalyzer<'a> {
         attrib: &BindingAttribute,
         exposed_event_suffix: Option<LogicalEventName>,
     ) {
-        let logical_event_name =
-            &LogicalEventName(attrib.bind_to.string.clone());
+        // let logical_event_name =
+        //     &LogicalEventName(attrib.bind_to.string.clone());
 
-        let bind_target = if let Some(target) = self
-            .registry
-            .get_module(tag.name.string())
-            .unwrap()
-            .logical_to_source_event
-            .get(&logical_event_name)
-        {
-            target
-        } else if let Some(target) = self
-            .logical_to_source_delta
-            .get(tag.name.string())
-            .unwrap()
-            .get(&logical_event_name)
-        {
-            target
-        } else {
-            // TODO: diagnostics
-            println!(
-                "No event `{}` on tag`{}`",
-                attrib.bind_to.string,
-                tag.name.string()
-            );
-            return;
-        };
+        // let bind_target = if let Some(target) = self
+        //     .registry
+        //     .get_module(tag.name.string())
+        //     .unwrap()
+        //     .logical_to_source_event
+        //     .get(&logical_event_name)
+        // {
+        //     target
+        // } else if let Some(target) = self
+        //     .logical_to_source_delta
+        //     .get(tag.name.string())
+        //     .unwrap()
+        //     .get(&logical_event_name)
+        // {
+        //     target
+        // } else {
+        //     // TODO: diagnostics
+        //     println!(
+        //         "No event `{}` on tag`{}`",
+        //         attrib.bind_to.string,
+        //         tag.name.string()
+        //     );
+        //     return;
+        // };
 
         // new events are introduced only on exposition or renaming.
         match &attrib.value {

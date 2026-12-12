@@ -31,6 +31,11 @@ fn main() {
             Source::from_path("sandbox/widgets/button.bloom").unwrap(),
         ),
         (
+            "slider",
+            ModuleType::Widget,
+            Source::from_path("sandbox/widgets/slider.bloom").unwrap(),
+        ),
+        (
             "column",
             ModuleType::Widget,
             Source::from_path("sandbox/widgets/column.bloom").unwrap(),
@@ -92,14 +97,6 @@ fn main() {
         for module in &order {
             let module = &registry.modules[*module];
 
-            println!("\n Attribute analysis on module: {}", module.name);
-
-            // println!(
-            //     "\nExpressions before semantic pass in module {}",
-            //     module.name
-            // );
-            // println!("{:?}", module.expressions);
-
             let context = ModuleContext {
                 name: &module.name,
                 metadata: &module.metadata,
@@ -109,11 +106,6 @@ fn main() {
 
             attribute_analyzer.visit_module(&module.root, &context);
         }
-
-        // println!(
-        //     "\n\nInterface Delta: {:?}",
-        //     attribute_analyzer.interface_delta
-        // );
 
         (
             attribute_analyzer.interface_delta,
@@ -136,45 +128,24 @@ fn main() {
         registry.apply_delta(interface_delta);
     };
 
-    // println!("\nPerforming Intermediate Representation Generation");
-
-    let mut compiled_result = String::new();
-
     let mut style_buffer = String::new();
 
     for module in &order {
         let module = &mut registry.modules[*module];
 
-        // println!(
-        //     "\nExpressions after semantic pass in module {}",
-        //     module.name
-        // );
-
-        // println!("{:?}", module.expressions);
-
-        // println!("\nGenerating module {}", module.name);
-
         if let Some(root) = &module.root {
             let mut ir_gen = TemplateIrGen::new(root, &slots);
             ir_gen.generate_ir();
 
-            // for node in &ir_gen.ir_nodes {
-            //     println!("{node:?}");
-            // }
-
-            println!("\nCodegen Result:\n");
             let mut codegen = GenerateTemplateJs::new(
                 &ir_gen.ir_nodes,
-                &module.name,
-                &module.metadata,
-                &module.symbol_uses,
-                &module.expressions,
+                &module,
                 &exposed_events_map,
                 slots.get(&module.name),
             );
 
             if let Some(style) = &module.style {
-                write!(&mut style_buffer, "{}\n", style.string);
+                writeln!(&mut style_buffer, "{}", style.string);
             }
 
             let promote_root = if let Some(root) = &module.root {
@@ -184,20 +155,12 @@ fn main() {
             };
 
             let res = codegen.generate(promote_root);
-            //
-            // println!("{res}");
-            write!(&mut compiled_result, "{res}");
+            let file_name =
+                utils::normalize_case(&module.name, utils::Case::SnakeCase);
+            let path = format!("sandbox/vite/src/widgets/{}.js", file_name);
+            fs::write(path, res);
         }
     }
 
-    let mut prelude =
-        String::from_utf8(fs::read("sandbox/out/prelude.js").unwrap()).unwrap();
-
-    prelude += &compiled_result;
-
-    prelude += &format!(
-        "const style = document.createElement('style');\nstyle.textContent=`{style_buffer}`;\ndocument.head.appendChild(style);"
-    );
-
-    fs::write("sandbox/out/result.js", prelude);
+    fs::write("sandbox/vite/src/styles.css", style_buffer);
 }

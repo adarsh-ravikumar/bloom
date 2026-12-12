@@ -35,14 +35,24 @@
       item.status = item.status == "done" ? undefined : "done";
     }
   }
+
+  let sliderVal: number = 0;
+  let sliderMin: number = 0;
+  let sliderMax: number = 100;
+  let sliderStep: number = 1;
+
 </script>
+
 <column class="todo">
   <text class="title">Bloom To Do</text>
+    <slider id={mySlider} min={sliderMin} max={sliderMax} step={sliderStep} value:sliderVal />
+    <text>Min: {sliderMin} | Max: {sliderMax} | Step: {sliderStep}</text>
+    <text>{sliderVal}</text>
 
   <row class="composer">
     <input
       id={taskInput}
-      value:task
+      value:task=""
     />
 
     <button class="add-button" on:click={addTask}>

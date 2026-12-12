@@ -1,0 +1,14 @@
+<script>
+  export let value: number = 0;
+  export let min: number;
+  export let max: number;
+  export let step: number;
+
+  #event
+  function change (event) {
+    value = event.target.value;
+  }
+
+</script>
+
+<:input type="range" {min} {max} {step} {value} on:input={change}/>

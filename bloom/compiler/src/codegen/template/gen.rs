@@ -1,25 +1,17 @@
 use core::slice;
-use std::fmt::{Write, write};
+use std::fmt::Write;
 
 use std::collections::HashMap;
 
-use crate::module::SlotMembers;
+use crate::module::{Module, SlotMembers};
 use crate::{
-    common::{EMPTY_SPAN, Span, SpannedString},
-    ir::IrNode,
-    module::{
-        Expression, ModuleMemberType, ModuleMetadata, SymbolUse, SymbolUseType,
-    },
-    parser::TagNamespace,
-    utils,
+    common::EMPTY_SPAN, ir::IrNode, module::ModuleMemberType,
+    parser::TagNamespace, utils,
 };
 
 pub struct GenerateTemplateJs<'a> {
     ir: &'a [IrNode],
-    metadata: &'a ModuleMetadata,
-    symbol_uses: &'a Vec<SymbolUse>,
-    expressions: &'a [Expression],
-    module_name: &'a str,
+    pub module: &'a Module,
     slot: Option<&'a SlotMembers>,
     buffer: String,
     exposed_event_map: &'a HashMap<String, Option<String>>,
@@ -35,156 +27,17 @@ macro_rules! write_buffer {
 impl<'a> GenerateTemplateJs<'a> {
     pub fn new(
         ir: &'a [IrNode],
-        module_name: &'a str,
-        metadata: &'a ModuleMetadata,
-        symbol_uses: &'a Vec<SymbolUse>,
-        expressions: &'a [Expression],
+        module: &'a Module,
         exposed_event_map: &'a HashMap<String, Option<String>>,
         slot: Option<&'a SlotMembers>,
     ) -> Self {
         Self {
             ir,
-            module_name,
-            metadata,
-            symbol_uses,
-            expressions,
             buffer: String::new(),
+            module,
             exposed_event_map,
             capture_widget_reference: None,
             slot,
-        }
-    }
-
-    fn rewrite_js(
-        &self,
-        source: &String,
-        sites: &[SymbolUse],
-        span_offset: usize,
-    ) -> String {
-        let mut res = String::new();
-
-        let mut prev_use_end = 0usize;
-
-        for r#use in sites {
-            let span_str = &r#use.r#use;
-            let span = Span::new(
-                span_str.span.start - span_offset,
-                span_str.span.end - span_offset,
-            );
-
-            // push string before use
-            res.push_str(&source[prev_use_end..span.start]);
-
-            if r#use.object_property_shorthand {
-                res.push_str(&span_str.string);
-                res.push_str(": ");
-            }
-
-            // transform the use
-            match r#use.r#type {
-                SymbolUseType::GlobalState => {
-                    res.push_str("this.");
-
-                    let state_name = utils::normalize_case(
-                        &span_str.string,
-                        utils::Case::CamelCase,
-                    );
-
-                    res.push_str(&state_name);
-
-                    res.push_str(".value");
-                }
-
-                SymbolUseType::GlobalVariable
-                | SymbolUseType::ModuleReference
-                | SymbolUseType::GlobalFunction => {
-                    res.push_str("this.");
-
-                    // let name = utils::normalize_case(
-                    //     &span_str.string,
-                    //     utils::Case::CamelCase,
-                    // );
-
-                    res.push_str(&span_str.string);
-                }
-
-                SymbolUseType::TemplateContext => {
-                    let state_name = utils::normalize_case(
-                        &span_str.string,
-                        utils::Case::CamelCase,
-                    );
-
-                    res.push_str(&state_name);
-
-                    res.push_str(".value");
-                }
-
-                SymbolUseType::Local | SymbolUseType::Unknown => {
-                    res.push_str(&span_str.string);
-                }
-
-                SymbolUseType::GlobalUnresolved => unreachable!(),
-            }
-
-            prev_use_end = span.end;
-        }
-
-        // flush what's left
-        res.push_str(&source[prev_use_end..]);
-
-        res
-    }
-
-    fn rewrite_expression(&self, expr_id: usize) -> String {
-        let expr = &self.expressions[expr_id];
-        let source = &expr.source.string;
-
-        if expr.symbol_uses.is_empty() {
-            source.clone()
-        } else {
-            self.rewrite_js(source, &expr.symbol_uses, 0)
-        }
-    }
-
-    fn rewrite_span_in_script(&self, source: &SpannedString) -> String {
-        let mut l = 0usize;
-        let mut r = self.symbol_uses.len();
-
-        // find first use with start >= source.span.start
-        while l < r {
-            let mid = l + (r - l) / 2;
-
-            if self.symbol_uses[mid].r#use.span.start < source.span.start {
-                l = mid + 1;
-            } else {
-                r = mid;
-            }
-        }
-
-        let start = l;
-
-        let mut l = start;
-        let mut r = self.symbol_uses.len();
-
-        // find first use with start > source.span.end
-        while l < r {
-            let mid = l + (r - l) / 2;
-
-            if self.symbol_uses[mid].r#use.span.start <= source.span.end {
-                l = mid + 1;
-            } else {
-                r = mid;
-            }
-        }
-
-        let end = l;
-
-        let symbol_uses = &self.symbol_uses[start..end];
-
-        if symbol_uses.is_empty() {
-            source.string.clone()
-        } else {
-            self.rewrite_js(&source.string, symbol_uses, source.span.start)
         }
     }
 
@@ -200,7 +53,7 @@ impl<'a> GenerateTemplateJs<'a> {
             match value {
                 IrNode::StartParts { .. } => {
                     in_parts = true;
-                    write_buffer!(self, "new Derived(() => `");
+                    write_buffer!(self, "new Bloom.Derived(() => `");
                 }
 
                 IrNode::EndParts { .. } => {
@@ -218,7 +71,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     if in_parts {
                         write_buffer!(self, "${{{expr}}}");
                     } else {
-                        write_buffer!(self, "new Derived(() => {expr})");
+                        write_buffer!(self, "new Bloom.Derived(() => {expr})");
                     }
                 }
 
@@ -233,13 +86,26 @@ impl<'a> GenerateTemplateJs<'a> {
         }
     }
 
+    fn generate_imports(&mut self) {
+        write_buffer!(self, "import * as Bloom from \"../bloom.js\"\n\n",);
+
+        for dep in self.module.dependencies.keys() {
+            write_buffer!(
+                self,
+                "import {} from \"./{}.js\"\n",
+                utils::normalize_case(dep, utils::Case::PascalCase),
+                utils::normalize_case(dep, utils::Case::SnakeCase)
+            )
+        }
+    }
+
     fn generate_build(&mut self) {
         let mut ir = self.ir.iter();
 
         while let Some(node) = ir.next() {
             match node {
                 IrNode::StartParts { id } => {
-                    write_buffer!(self, "const w{id} = new Parts([");
+                    write_buffer!(self, "const w{id} = new Bloom.Parts([");
                 }
 
                 IrNode::EndParts { id, parent } => {
@@ -260,7 +126,10 @@ impl<'a> GenerateTemplateJs<'a> {
                 IrNode::Expression { expr_id } => {
                     let expr = self.rewrite_expression(*expr_id);
 
-                    write_buffer!(self, "new Derived(() => `${{{expr}}}`),",);
+                    write_buffer!(
+                        self,
+                        "new Bloom.Derived(() => `${{{expr}}}`),",
+                    );
                 }
 
                 IrNode::StartTag { name, id } => {
@@ -270,7 +139,7 @@ impl<'a> GenerateTemplateJs<'a> {
                         Some(TagNamespace::Platform(_)) => {
                             write_buffer!(
                                 self,
-                                "new Platform(\"{}\");\n",
+                                "new Bloom.Platform(\"{}\");\n",
                                 name.string()
                             );
                         }
@@ -342,10 +211,10 @@ impl<'a> GenerateTemplateJs<'a> {
                         };
 
                         let source_id =
-                            &self.expressions[*expr_id].source.string;
+                            &self.module.expressions[*expr_id].source.string;
 
                         let logical_id = utils::normalize_case(
-                            &self.expressions[*expr_id].source.string,
+                            &self.module.expressions[*expr_id].source.string,
                             utils::Case::SnakeCase,
                         );
 
@@ -387,7 +256,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     id,
                 } => {
                     let logical_id = utils::normalize_case(
-                        &self.expressions[*tag_id].source.string,
+                        &self.module.expressions[*tag_id].source.string,
                         utils::Case::SnakeCase,
                     );
 
@@ -403,12 +272,12 @@ impl<'a> GenerateTemplateJs<'a> {
                     };
 
                     let event_string = utils::normalize_case(
-                        &source_event,
+                        source_event,
                         utils::Case::SnakeCase,
                     );
 
                     let fn_name = utils::normalize_case(
-                        &event_name,
+                        event_name,
                         utils::Case::CamelCase,
                     );
 
@@ -429,7 +298,10 @@ impl<'a> GenerateTemplateJs<'a> {
 
                     let to = utils::normalize_case(to, utils::Case::CamelCase);
 
-                    write_buffer!(self, "this.{to} = w{id}.{from};\n");
+                    write_buffer!(
+                        self,
+                        "w{id}.{from} = new Bloom.Derived({{\nget: () => this.{to}.value,\nset: value => this.{to}.value = value\n}});\n"
+                    );
 
                     if *has_value {
                         write_buffer!(self, "w{id}.{from}.value = ");
@@ -458,7 +330,7 @@ impl<'a> GenerateTemplateJs<'a> {
                 IrNode::StartIfBlock { id } => {
                     write_buffer!(
                         self,
-                        "const condition{id} = new Conditional();\n"
+                        "const condition{id} = new Bloom.Conditional();\n"
                     );
                 }
 
@@ -488,7 +360,7 @@ impl<'a> GenerateTemplateJs<'a> {
 
                         write_buffer!(
                             self,
-                            "condition{parent_block}.case(new Derived(() => {expression}), (w{id}) => {{\n"
+                            "condition{parent_block}.case(new Bloom.Derived(() => {expression}), (w{id}) => {{\n"
                         )
                     }
 
@@ -512,7 +384,7 @@ impl<'a> GenerateTemplateJs<'a> {
                 } => {
                     let expression = self.rewrite_expression(*iterable);
 
-                    write_buffer!(self, "const each{id} = new Each(");
+                    write_buffer!(self, "const each{id} = new Bloom.Each(");
 
                     if let Some(key) = key {
                         let key = self.rewrite_expression(*key);
@@ -523,7 +395,7 @@ impl<'a> GenerateTemplateJs<'a> {
 
                     write_buffer!(
                         self,
-                        "new Derived(() => {expression}), ($, {context}, w{id}) => {{\n"
+                        "new Bloom.Derived(() => {expression}), ($, {context}, w{id}) => {{\n"
                     );
                 }
 
@@ -548,7 +420,7 @@ impl<'a> GenerateTemplateJs<'a> {
     }
 
     fn generate_module_functions(&mut self) {
-        for (name, member) in self.metadata {
+        for (name, member) in &self.module.metadata {
             match member {
                 ModuleMemberType::Event(e) => {
                     let e = e.as_ref().unwrap_or_else(|| {
@@ -613,10 +485,10 @@ impl<'a> GenerateTemplateJs<'a> {
 
                 ModuleMemberType::RenamedEvent { to, .. } => {
                     let to_fn_name =
-                        utils::normalize_case(to, utils::Case::CamelCase);
+                        utils::normalize_case(&to, utils::Case::CamelCase);
 
                     let to_event_name =
-                        utils::normalize_case(to, utils::Case::SnakeCase);
+                        utils::normalize_case(&to, utils::Case::SnakeCase);
 
                     write_buffer!(
                         self,
@@ -650,7 +522,7 @@ impl<'a> GenerateTemplateJs<'a> {
 
     fn generate_interface_getter(&mut self) {
         write_buffer!(self, "get interface () {{\nreturn {{\n");
-        for (name, member) in self.metadata {
+        for member in self.module.metadata.values() {
             match member {
                 ModuleMemberType::ModuleReference { source_id, .. } => {
                     write_buffer!(
@@ -730,10 +602,10 @@ impl<'a> GenerateTemplateJs<'a> {
         write_buffer!(
             self,
             "this.setClasses(\"BLOOM-INTRINSIC\", \"b-{}\");\n",
-            self.module_name
+            self.module.name
         );
 
-        for (_, member) in self.metadata {
+        for member in self.module.metadata.values() {
             match member {
                 ModuleMemberType::PrivateVariable(v) => {
                     write_buffer!(
@@ -762,7 +634,7 @@ impl<'a> GenerateTemplateJs<'a> {
                 ModuleMemberType::PrivateState(v) => {
                     write_buffer!(
                         self,
-                        "this.{} = new State({});\n",
+                        "this.{} = new Bloom.State({});\n",
                         utils::normalize_case(
                             &v.source_name,
                             utils::Case::CamelCase
@@ -774,7 +646,7 @@ impl<'a> GenerateTemplateJs<'a> {
                 ModuleMemberType::PublicState(v) => {
                     write_buffer!(
                         self,
-                        "this.{} = new State({});\n",
+                        "this.{} = new Bloom.State({});\n",
                         utils::normalize_case(
                             &v.source_name,
                             utils::Case::CamelCase
@@ -786,8 +658,8 @@ impl<'a> GenerateTemplateJs<'a> {
                 ModuleMemberType::StateProxy { to, .. } => {
                     write_buffer!(
                         self,
-                        "this.{} = undefined;\n",
-                        utils::normalize_case(&to, utils::Case::CamelCase),
+                        "this.{} = new Bloom.State(undefined); // STATE PROXY\n",
+                        utils::normalize_case(to, utils::Case::CamelCase),
                     );
                 }
 
@@ -852,7 +724,11 @@ impl<'a> GenerateTemplateJs<'a> {
                 }
 
                 ModuleMemberType::ModuleReference { source_id, .. } => {
-                    write_buffer!(self, "this.{} = undefined;\n", source_id.0)
+                    write_buffer!(
+                        self,
+                        "this.{} = undefined; // WIDGET BINDING\n",
+                        source_id.0
+                    )
                 }
 
                 _ => continue,
@@ -860,7 +736,7 @@ impl<'a> GenerateTemplateJs<'a> {
         }
 
         // write the event list
-        write_buffer!(self, "this.events = new EventMap([");
+        write_buffer!(self, "this.events = new Bloom.EventMap([");
         for e in &event_list {
             write_buffer!(self, "\"{e}\", ");
         }
@@ -870,13 +746,13 @@ impl<'a> GenerateTemplateJs<'a> {
         if let Some(slot) = self.slot {
             match slot {
                 SlotMembers::Unnamed => {
-                    write_buffer!(self, "this.slot = new Slot();\n");
+                    write_buffer!(self, "this.slot = new Bloom.Slot();\n");
                 }
 
                 SlotMembers::Named(slots) => {
                     write_buffer!(self, "this.slot = {{");
-                    for (name, _) in slots {
-                        write_buffer!(self, "\"{name}\": new Slot(),");
+                    for name in slots.keys() {
+                        write_buffer!(self, "\"{name}\": new Bloom.Slot(),");
                     }
                     write_buffer!(self, "}};\n");
                 }
@@ -887,12 +763,18 @@ impl<'a> GenerateTemplateJs<'a> {
     pub fn generate(&mut self, promote_root: bool) -> String {
         let mut res = String::new();
 
+        self.generate_imports();
+        writeln!(&mut res, "{}\n", self.buffer)
+            .expect("Write to result buffer failed");
+
+        self.buffer.clear();
+
         let module_name =
-            utils::normalize_case(self.module_name, utils::Case::PascalCase);
+            utils::normalize_case(&self.module.name, utils::Case::PascalCase);
 
         write!(
             &mut res,
-            "class {module_name} extends Widget {{\nconstructor() {{\nsuper();\n"
+            "export default class {module_name} extends Bloom.Widget {{\nconstructor() {{\nsuper();\n"
         ).expect("Write to result buffer failed");
 
         self.generate_module_variables();
@@ -904,14 +786,14 @@ impl<'a> GenerateTemplateJs<'a> {
 
         self.generate_module_functions();
 
-        write!(&mut res, "{}\n", self.buffer)
+        writeln!(&mut res, "{}", self.buffer)
             .expect("Write to result buffer failed");
 
         self.buffer.clear();
 
         self.generate_interface_getter();
 
-        write!(&mut res, "{}\n", self.buffer)
+        writeln!(&mut res, "{}", self.buffer)
             .expect("Write to result buffer failed");
 
         self.buffer.clear();
@@ -922,13 +804,13 @@ impl<'a> GenerateTemplateJs<'a> {
             .expect("Write to result buffer failed");
 
         if promote_root {
-            write!(&mut res, "this.setRoot(w1);\n",)
+            writeln!(&mut res, "this.setRoot(w1);",)
                 .expect("Write to result buffer failed");
         }
 
-        write!(&mut res, "}}\n").expect("Write to result buffer failed");
+        writeln!(&mut res, "}}").expect("Write to result buffer failed");
 
-        write!(&mut res, "}}\n").expect("Write to result buffer failed");
+        writeln!(&mut res, "}}").expect("Write to result buffer failed");
 
         res
     }
