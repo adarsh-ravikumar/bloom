@@ -1,16 +1,16 @@
 use std::collections::HashMap;
 
 use crate::module::{
-    Expression, ModuleMemberType, ModuleMetadata, SymbolUse, SymbolUseType,
+    Expression, ModuleMemberKind, ModuleMembers, SymbolUse, SymbolUseKind,
 };
 
 pub struct ExpressionAnalyzer<'a> {
-    interface_delta: &'a HashMap<String, ModuleMetadata>,
+    interface_delta: &'a HashMap<String, ModuleMembers>,
 }
 
 // TODO: do NOT allow `id` and `class` as global members in a module
 impl<'a> ExpressionAnalyzer<'a> {
-    pub fn new(interface_delta: &'a HashMap<String, ModuleMetadata>) -> Self {
+    pub fn new(interface_delta: &'a HashMap<String, ModuleMembers>) -> Self {
         Self { interface_delta }
     }
 
@@ -26,8 +26,8 @@ impl<'a> ExpressionAnalyzer<'a> {
             // we skip over local variables and template context variables, as they
             // essentially shallow any resolutions to the global scope
             if !matches!(
-                symbol_use.r#type,
-                SymbolUseType::Local | SymbolUseType::TemplateContext
+                symbol_use.kind,
+                SymbolUseKind::Local | SymbolUseKind::TemplateContext
             ) && let Some(member) = self
                 .interface_delta
                 .get(module_name)
@@ -35,32 +35,32 @@ impl<'a> ExpressionAnalyzer<'a> {
                 .get(&symbol_use.r#use.string)
             {
                 match &member {
-                    ModuleMemberType::Event(_)
-                    | ModuleMemberType::Command(_)
-                    | ModuleMemberType::Reactive(_)
-                    | ModuleMemberType::Function(_)
-                    | ModuleMemberType::RenamedEvent { .. }
-                    | ModuleMemberType::ExposedEvent { .. } => {
-                        symbol_use.r#type = SymbolUseType::GlobalFunction
+                    ModuleMemberKind::Event(_)
+                    | ModuleMemberKind::Command(_)
+                    | ModuleMemberKind::Reactive(_)
+                    | ModuleMemberKind::Function(_)
+                    | ModuleMemberKind::RenamedEvent { .. }
+                    | ModuleMemberKind::ExposedEvent { .. } => {
+                        symbol_use.kind = SymbolUseKind::GlobalFunction
                     }
 
-                    ModuleMemberType::PrivateState(_)
-                    | ModuleMemberType::PublicState(_) => {
-                        symbol_use.r#type = SymbolUseType::GlobalState
+                    ModuleMemberKind::PrivateState(_)
+                    | ModuleMemberKind::PublicState(_) => {
+                        symbol_use.kind = SymbolUseKind::GlobalState
                     }
 
-                    ModuleMemberType::StateProxy { from, to } => {
+                    ModuleMemberKind::StateProxy { from, to } => {
                         println!("binding state proxy {from}, {to}");
-                        symbol_use.r#type = SymbolUseType::GlobalState
+                        symbol_use.kind = SymbolUseKind::GlobalState
                     }
 
-                    ModuleMemberType::PrivateVariable(_)
-                    | ModuleMemberType::PublicVariable(_) => {
-                        symbol_use.r#type = SymbolUseType::GlobalVariable
+                    ModuleMemberKind::PrivateVariable(_)
+                    | ModuleMemberKind::PublicVariable(_) => {
+                        symbol_use.kind = SymbolUseKind::GlobalVariable
                     }
 
-                    ModuleMemberType::ModuleReference { .. } => {
-                        symbol_use.r#type = SymbolUseType::ModuleReference
+                    ModuleMemberKind::ModuleReference { .. } => {
+                        symbol_use.kind = SymbolUseKind::ModuleReference
                     }
 
                     _ => {
@@ -74,8 +74,8 @@ impl<'a> ExpressionAnalyzer<'a> {
             }
 
             if matches!(
-                symbol_use.r#type,
-                SymbolUseType::Unknown | SymbolUseType::GlobalUnresolved
+                symbol_use.kind,
+                SymbolUseKind::Unknown | SymbolUseKind::GlobalUnresolved
             ) {
                 // TODO: diagnostics
                 println!("Unknown symbol `{}`", symbol_use.r#use.string);

@@ -576,7 +576,7 @@ impl Platform {
                 "animate",
                 &[
                     "attributeName",
-                    "attributeType",
+                    "attributeKind",
                     "begin",
                     "dur",
                     "end",
@@ -627,7 +627,7 @@ impl Platform {
                 "animateTransform",
                 &[
                     "attributeName",
-                    "attributeType",
+                    "attributeKind",
                     "type",
                     "begin",
                     "dur",
@@ -653,7 +653,7 @@ impl Platform {
                 "set",
                 &[
                     "attributeName",
-                    "attributeType",
+                    "attributeKind",
                     "begin",
                     "dur",
                     "end",

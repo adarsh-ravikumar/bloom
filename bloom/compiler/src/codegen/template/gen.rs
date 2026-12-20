@@ -3,9 +3,9 @@ use std::fmt::Write;
 
 use std::collections::HashMap;
 
-use crate::module::{Module, SlotMembers};
+use crate::module::{Module, ModuleKind, SlotMembers};
 use crate::{
-    common::EMPTY_SPAN, ir::IrNode, module::ModuleMemberType,
+    common::EMPTY_SPAN, ir::IrNode, module::ModuleMemberKind,
     parser::TagNamespace, utils,
 };
 
@@ -75,8 +75,12 @@ impl<'a> GenerateTemplateJs<'a> {
                     }
                 }
 
+                IrNode::AttributeTrue => {
+                    write_buffer!(self, "true");
+                }
+
                 _ => {
-                    panic!("invalid attribute value");
+                    panic!("invalid attribute value: {:?}", value);
                 }
             }
 
@@ -89,10 +93,11 @@ impl<'a> GenerateTemplateJs<'a> {
     fn generate_imports(&mut self) {
         write_buffer!(self, "import * as Bloom from \"../bloom.js\"\n\n",);
 
-        for dep in self.module.dependencies.keys() {
+        for dep in self.module.template.dependencies.keys() {
+            // TODO: handle panel as dep
             write_buffer!(
                 self,
-                "import {} from \"./{}.js\"\n",
+                "import {} from \"@widgets/{}.js\"\n",
                 utils::normalize_case(dep, utils::Case::PascalCase),
                 utils::normalize_case(dep, utils::Case::SnakeCase)
             )
@@ -210,11 +215,15 @@ impl<'a> GenerateTemplateJs<'a> {
                             panic!("template id must be an expression")
                         };
 
-                        let source_id =
-                            &self.module.expressions[*expr_id].source.string;
+                        let source_id = &self.module.script.expressions
+                            [*expr_id]
+                            .source
+                            .string;
 
                         let logical_id = utils::normalize_case(
-                            &self.module.expressions[*expr_id].source.string,
+                            &self.module.script.expressions[*expr_id]
+                                .source
+                                .string,
                             utils::Case::SnakeCase,
                         );
 
@@ -256,7 +265,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     id,
                 } => {
                     let logical_id = utils::normalize_case(
-                        &self.module.expressions[*tag_id].source.string,
+                        &self.module.script.expressions[*tag_id].source.string,
                         utils::Case::SnakeCase,
                     );
 
@@ -420,9 +429,9 @@ impl<'a> GenerateTemplateJs<'a> {
     }
 
     fn generate_module_functions(&mut self) {
-        for (name, member) in &self.module.metadata {
+        for (name, member) in &self.module.script.members {
             match member {
-                ModuleMemberType::Event(e) => {
+                ModuleMemberKind::Event(e) => {
                     let e = e.as_ref().unwrap_or_else(|| {
                         panic!("Function {name} cannot be None")
                     });
@@ -452,7 +461,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     );
                 }
 
-                ModuleMemberType::Command(f) => {
+                ModuleMemberKind::Command(f) => {
                     let f = f.as_ref().unwrap();
                     let body = self.rewrite_span_in_script(&f.body);
 
@@ -468,7 +477,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     );
                 }
 
-                ModuleMemberType::Function(f) => {
+                ModuleMemberKind::Function(f) => {
                     let body = self.rewrite_span_in_script(&f.body);
 
                     write_buffer!(
@@ -483,7 +492,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     );
                 }
 
-                ModuleMemberType::RenamedEvent { to, .. } => {
+                ModuleMemberKind::RenamedEvent { to, .. } => {
                     let to_fn_name =
                         utils::normalize_case(&to, utils::Case::CamelCase);
 
@@ -496,7 +505,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     )
                 }
 
-                ModuleMemberType::ExposedEvent { prefix, event } => {
+                ModuleMemberKind::ExposedEvent { prefix, event } => {
                     let event_name = format!("{prefix}_{event}",);
 
                     let event_string = utils::normalize_case(
@@ -522,9 +531,9 @@ impl<'a> GenerateTemplateJs<'a> {
 
     fn generate_interface_getter(&mut self) {
         write_buffer!(self, "get interface () {{\nreturn {{\n");
-        for member in self.module.metadata.values() {
+        for member in self.module.script.members.values() {
             match member {
-                ModuleMemberType::ModuleReference { source_id, .. } => {
+                ModuleMemberKind::ModuleReference { source_id, .. } => {
                     write_buffer!(
                         self,
                         "{}: this.{},\n",
@@ -533,7 +542,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     )
                 }
 
-                ModuleMemberType::Event(e) => {
+                ModuleMemberKind::Event(e) => {
                     let e = e.as_ref().unwrap();
                     write_buffer!(
                         self,
@@ -543,7 +552,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     )
                 }
 
-                ModuleMemberType::ExposedEvent { prefix, event } => {
+                ModuleMemberKind::ExposedEvent { prefix, event } => {
                     let logical_name = format!("{prefix}_{event}");
 
                     let event_name = utils::normalize_case(
@@ -557,11 +566,11 @@ impl<'a> GenerateTemplateJs<'a> {
                     )
                 }
 
-                ModuleMemberType::RenamedEvent { to, .. } => {
+                ModuleMemberKind::RenamedEvent { to, .. } => {
                     write_buffer!(self, "{to}: this.{to},\n",)
                 }
 
-                ModuleMemberType::Command(e) => {
+                ModuleMemberKind::Command(e) => {
                     let e = e.as_ref().unwrap();
                     write_buffer!(
                         self,
@@ -571,7 +580,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     )
                 }
 
-                ModuleMemberType::PublicState(v) => {
+                ModuleMemberKind::PublicState(v) => {
                     write_buffer!(
                         self,
                         "{}: this.{},\n",
@@ -580,7 +589,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     )
                 }
 
-                ModuleMemberType::PublicVariable(v) => {
+                ModuleMemberKind::PublicVariable(v) => {
                     write_buffer!(
                         self,
                         "{}: this.{},\n",
@@ -605,9 +614,9 @@ impl<'a> GenerateTemplateJs<'a> {
             self.module.name
         );
 
-        for member in self.module.metadata.values() {
+        for member in self.module.script.members.values() {
             match member {
-                ModuleMemberType::PrivateVariable(v) => {
+                ModuleMemberKind::PrivateVariable(v) => {
                     write_buffer!(
                         self,
                         "this.{} = {};\n",
@@ -619,7 +628,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     );
                 }
 
-                ModuleMemberType::PublicVariable(v) => {
+                ModuleMemberKind::PublicVariable(v) => {
                     write_buffer!(
                         self,
                         "this.{} = {};\n",
@@ -631,7 +640,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     );
                 }
 
-                ModuleMemberType::PrivateState(v) => {
+                ModuleMemberKind::PrivateState(v) => {
                     write_buffer!(
                         self,
                         "this.{} = new Bloom.State({});\n",
@@ -643,7 +652,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     );
                 }
 
-                ModuleMemberType::PublicState(v) => {
+                ModuleMemberKind::PublicState(v) => {
                     write_buffer!(
                         self,
                         "this.{} = new Bloom.State({});\n",
@@ -655,7 +664,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     );
                 }
 
-                ModuleMemberType::StateProxy { to, .. } => {
+                ModuleMemberKind::StateProxy { to, .. } => {
                     write_buffer!(
                         self,
                         "this.{} = new Bloom.State(undefined); // STATE PROXY\n",
@@ -663,7 +672,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     );
                 }
 
-                ModuleMemberType::Event(f) => {
+                ModuleMemberKind::Event(f) => {
                     let source_name = &f.as_ref().unwrap().source_name;
 
                     write_buffer!(
@@ -679,7 +688,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     event_list.push(logical_event_name)
                 }
 
-                ModuleMemberType::RenamedEvent { to, .. } => {
+                ModuleMemberKind::RenamedEvent { to, .. } => {
                     write_buffer!(self, "this.{to} = this.{to}.bind(this);\n",);
 
                     event_list.push(utils::normalize_case(
@@ -688,7 +697,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     ));
                 }
 
-                ModuleMemberType::ExposedEvent { prefix, event } => {
+                ModuleMemberKind::ExposedEvent { prefix, event } => {
                     let fn_name = utils::normalize_case(
                         &format!("{prefix}_{event}"),
                         utils::Case::CamelCase,
@@ -705,7 +714,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     ));
                 }
 
-                ModuleMemberType::Command(f) => {
+                ModuleMemberKind::Command(f) => {
                     let source_name = &f.as_ref().unwrap().source_name;
 
                     write_buffer!(
@@ -714,7 +723,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     );
                 }
 
-                ModuleMemberType::Function(f) => {
+                ModuleMemberKind::Function(f) => {
                     let source_name = &f.source_name;
 
                     write_buffer!(
@@ -723,7 +732,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     );
                 }
 
-                ModuleMemberType::ModuleReference { source_id, .. } => {
+                ModuleMemberKind::ModuleReference { source_id, .. } => {
                     write_buffer!(
                         self,
                         "this.{} = undefined; // WIDGET BINDING\n",
@@ -760,7 +769,7 @@ impl<'a> GenerateTemplateJs<'a> {
         }
     }
 
-    pub fn generate(&mut self, promote_root: bool) -> String {
+    pub fn generate(&mut self, kind: ModuleKind, promote_root: bool) -> String {
         let mut res = String::new();
 
         self.generate_imports();
@@ -772,9 +781,15 @@ impl<'a> GenerateTemplateJs<'a> {
         let module_name =
             utils::normalize_case(&self.module.name, utils::Case::PascalCase);
 
+        let kind = match kind {
+            ModuleKind::Widget => "Widget",
+            ModuleKind::Panel => "Panel",
+        };
+
         write!(
             &mut res,
-            "export default class {module_name} extends Bloom.Widget {{\nconstructor() {{\nsuper();\n"
+            "export default class {module_name} extends Bloom.{} {{\nconstructor() {{\nsuper();\n",
+            kind
         ).expect("Write to result buffer failed");
 
         self.generate_module_variables();

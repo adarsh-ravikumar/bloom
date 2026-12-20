@@ -1,15 +1,6 @@
-use std::{
-    collections::{HashMap, HashSet, hash_map::Keys},
-    hash::Hash,
-};
+use std::collections::{HashMap, HashSet, hash_map::Keys};
 
-use crate::{
-    common::Source,
-    module::{
-        self, LogicalEventName, LogicalId, Module, ModuleMemberType,
-        ModuleMetadata, ModuleType, SourceEventName, SourceId,
-    },
-};
+use crate::module::{Module, ModuleKind, ModuleMembers};
 
 #[derive(Debug)]
 pub struct ModuleRegistry {
@@ -42,17 +33,6 @@ impl<'a> ModuleRegistry {
         }
     }
 
-    // pub fn lookup_attribute(
-    //     &self,
-    //     module_name: &String,
-    //     attribute_name: &String,
-    // ) -> Option<&ModuleMemberType> {
-    //     if let Some(module) = self.get_module(&module_name) {
-    //     } else {
-    //         None
-    //     }
-    // }
-
     pub fn analyze_dependencies(&self) -> Vec<usize> {
         let mut completed = HashMap::new();
         let mut dependency_list = Vec::new();
@@ -72,12 +52,12 @@ impl<'a> ModuleRegistry {
         for (module, count) in completed {
             let module = &self.modules[module];
 
-            if count == 0 && matches!(module.r#type, ModuleType::Widget) {
+            if count == 0 && matches!(module.kind, ModuleKind::Widget) {
+                // TODO: diagnostics
                 println!("Dead widget: {}", module.name);
             }
         }
 
-        println!("{:?}", self.lookup);
         dependency_list
     }
 
@@ -88,7 +68,7 @@ impl<'a> ModuleRegistry {
         completed: &mut HashMap<usize, usize>,
         dependency_list: &mut Vec<usize>,
     ) {
-        // println!("visiting {module_index}. path {visited:?}");
+        // This implementation of top-sort uses the DFS top-sort algorithm
 
         if let Some(count) = completed.get_mut(&module_index) {
             // permanent mark.
@@ -98,7 +78,7 @@ impl<'a> ModuleRegistry {
 
         let module = &self.modules[module_index];
 
-        for (dependency, _) in &module.dependencies {
+        for (dependency, _) in &module.template.dependencies {
             let index = if let Some(index) = self.lookup.get(dependency) {
                 *index
             } else {
@@ -107,6 +87,7 @@ impl<'a> ModuleRegistry {
             };
 
             if visited.contains(&index) {
+                // TODO: diagnostics
                 println!(
                     "CIRCULAR DEPENDENCY DETECTED ON MODULE {dependency:?}! {visited:?}"
                 );
@@ -126,13 +107,13 @@ impl<'a> ModuleRegistry {
 
     pub fn apply_delta(
         &mut self,
-        interface_delta: HashMap<String, ModuleMetadata>,
+        interface_delta: HashMap<String, ModuleMembers>,
     ) {
         for (module, delta) in interface_delta {
             let module = &mut self.modules[*self.lookup.get(&module).unwrap()];
 
             for (name, member) in delta {
-                module.metadata.insert(name, member);
+                module.script.members.insert(name, member);
             }
         }
     }

@@ -14,7 +14,7 @@ impl DiagnosticSeverity {
     }
 }
 
-pub enum IdentType {
+pub enum IdentKind {
     Attribute,
     Tag,
     EachContext,
@@ -22,7 +22,7 @@ pub enum IdentType {
 
 pub enum DiagnosticClass {
     // Parser
-    InvalidIdentifier(IdentType),
+    InvalidIdentifier(IdentKind),
     MismatchedTag,
     ExpectedToken,
     UnclosedTag,

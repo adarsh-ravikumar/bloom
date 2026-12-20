@@ -1,25 +1,22 @@
-use std::{
-    collections::{HashMap, HashSet},
-    hash::Hash,
-};
+use std::collections::{HashMap, HashSet};
 
 use crate::{
     analysis::{Platform, PlatformNamespace},
-    common::{EMPTY_SPAN, Span},
+    common::EMPTY_SPAN,
     module::{
-        Expression, LogicalEventName, LogicalId, ModuleMemberType,
-        ModuleMetadata, ModuleRegistry, SlotMembers, SourceEventName, SourceId,
+        Expression, LogicalEventName, LogicalId, ModuleMemberKind,
+        ModuleMembers, ModuleRegistry, SlotMembers, SourceEventName, SourceId,
     },
     parser::{
         Attribute, AttributeValue, BindingAttribute, Fragment, FragmentNode,
         RegularAttribute, Tag, TagNamespace,
     },
-    utils::{self, normalize_case},
+    utils,
 };
 
 pub struct AttributeAnalyzer<'a> {
     registry: &'a ModuleRegistry,
-    pub interface_delta: HashMap<String, ModuleMetadata>,
+    pub interface_delta: HashMap<String, ModuleMembers>,
     pub logical_to_source_delta:
         HashMap<String, HashMap<LogicalEventName, SourceEventName>>,
     pub exposed_event_map: HashMap<String, Option<String>>,
@@ -30,7 +27,7 @@ pub struct AttributeAnalyzer<'a> {
 
 pub struct ModuleContext<'a> {
     pub name: &'a str,
-    pub metadata: &'a ModuleMetadata,
+    pub members: &'a ModuleMembers,
     pub expressions: &'a [Expression],
     pub logical_to_source_map: &'a HashMap<LogicalEventName, SourceEventName>,
 }
@@ -52,8 +49,8 @@ impl<'a> AttributeAnalyzer<'a> {
         &'b self,
         module: &'b ModuleContext,
         id: &str,
-    ) -> Option<&'b ModuleMemberType> {
-        if let Some(member) = module.metadata.get(id) {
+    ) -> Option<&'b ModuleMemberKind> {
+        if let Some(member) = module.members.get(id) {
             Some(member)
         } else if let Some(member) =
             self.interface_delta.get(module.name).unwrap().get(id)
@@ -66,7 +63,7 @@ impl<'a> AttributeAnalyzer<'a> {
 
     fn resolve_regular_attribute(
         &mut self,
-        widget_module: &ModuleMetadata,
+        widget_module: &ModuleMembers,
         attrib: &RegularAttribute,
     ) {
         // the id attribute is already handled for us.
@@ -87,21 +84,21 @@ impl<'a> AttributeAnalyzer<'a> {
         let member = member.unwrap();
 
         match member {
-            ModuleMemberType::PrivateState(_) => {
+            ModuleMemberKind::PrivateState(_) => {
                 // TODO: diagnostics
                 println!("State is private")
             }
 
-            ModuleMemberType::PrivateVariable(_) => {
+            ModuleMemberKind::PrivateVariable(_) => {
                 // TODO: diagnostics
                 println!("Variable is private")
             }
 
-            ModuleMemberType::PublicState(state) => {
+            ModuleMemberKind::PublicState(state) => {
                 println!("Assigning to state `{:?}`", state.span);
             }
 
-            ModuleMemberType::PublicVariable(variable) => {
+            ModuleMemberKind::PublicVariable(variable) => {
                 println!("Assigning to variable `{:?}`", variable.span);
             }
 
@@ -115,7 +112,7 @@ impl<'a> AttributeAnalyzer<'a> {
     fn resolve_event_attribute(
         &mut self,
         id: Option<&str>,
-        tag: &Tag,
+        _tag: &Tag,
         current_module: &ModuleContext,
         attrib: &BindingAttribute,
         exposed_event_suffix: Option<LogicalEventName>,
@@ -127,7 +124,7 @@ impl<'a> AttributeAnalyzer<'a> {
         //     .registry
         //     .get_module(tag.name.string())
         //     .unwrap()
-        //     .logical_to_source_event
+        //     .event_map
         //     .get(&logical_event_name)
         // {
         //     target
@@ -158,7 +155,7 @@ impl<'a> AttributeAnalyzer<'a> {
                         // check if this member exists in the current module
                         let event_name = expr.source.string.trim();
 
-                        if current_module.metadata.get(event_name).is_some() {
+                        if current_module.members.get(event_name).is_some() {
                             // remap case. nothing to do.
                             println!(
                                 "remapping event `{}` to `{}`",
@@ -185,7 +182,7 @@ impl<'a> AttributeAnalyzer<'a> {
                                 .unwrap()
                                 .insert(
                                     event_name.to_string(),
-                                    ModuleMemberType::RenamedEvent {
+                                    ModuleMemberKind::RenamedEvent {
                                         from: attrib.bind_to.string.clone(),
                                         to: event_name.to_string(),
                                     },
@@ -216,6 +213,7 @@ impl<'a> AttributeAnalyzer<'a> {
 
             None => {
                 if id.is_none() {
+                    // TODO: diagnostics
                     println!("ID is required to expose an event");
                 }
 
@@ -270,7 +268,7 @@ impl<'a> AttributeAnalyzer<'a> {
                     .unwrap()
                     .insert(
                         event_name.clone(),
-                        ModuleMemberType::ExposedEvent {
+                        ModuleMemberKind::ExposedEvent {
                             prefix: id.to_string(),
                             event: suffix,
                         },
@@ -313,7 +311,8 @@ impl<'a> AttributeAnalyzer<'a> {
                 .registry
                 .get_module(tag.name.string())
                 .unwrap()
-                .metadata
+                .script
+                .members
                 .get(&attrib.bind_from.string)
             {
                 target
@@ -335,8 +334,8 @@ impl<'a> AttributeAnalyzer<'a> {
             };
 
             match bind_target {
-                ModuleMemberType::PrivateState(_)
-                | ModuleMemberType::PrivateVariable(_) => {
+                ModuleMemberKind::PrivateState(_)
+                | ModuleMemberKind::PrivateVariable(_) => {
                     // TODO: diagnostics
                     println!(
                         "Member `{}` on tag `{}` is private",
@@ -365,12 +364,12 @@ impl<'a> AttributeAnalyzer<'a> {
             // something to it already
             match member {
                 // can bind to public and private state. nothing to do.
-                ModuleMemberType::PublicState(_)
-                | ModuleMemberType::PrivateState(_) => (),
+                ModuleMemberKind::PublicState(_)
+                | ModuleMemberKind::PrivateState(_) => (),
 
                 // NOTE: this implementation doesn't check if the particular binding was already promoted,
                 // but it is an optimization, not a correctness concern
-                ModuleMemberType::PrivateVariable(v) => {
+                ModuleMemberKind::PrivateVariable(v) => {
                     // promote to private state
                     let mut v = v.clone();
                     v.is_state = true;
@@ -380,11 +379,11 @@ impl<'a> AttributeAnalyzer<'a> {
                         .unwrap()
                         .insert(
                             attrib.bind_to.string.clone(),
-                            ModuleMemberType::PrivateState(v),
+                            ModuleMemberKind::PrivateState(v),
                         );
                 }
 
-                ModuleMemberType::PublicVariable(v) => {
+                ModuleMemberKind::PublicVariable(v) => {
                     // promote to public state
                     let mut v = v.clone();
                     v.is_state = true;
@@ -394,7 +393,7 @@ impl<'a> AttributeAnalyzer<'a> {
                         .unwrap()
                         .insert(
                             attrib.bind_to.string.clone(),
-                            ModuleMemberType::PublicState(v),
+                            ModuleMemberKind::PublicState(v),
                         );
                 }
 
@@ -412,7 +411,7 @@ impl<'a> AttributeAnalyzer<'a> {
             .unwrap()
             .insert(
                 attrib.bind_to.string.clone(),
-                ModuleMemberType::StateProxy {
+                ModuleMemberKind::StateProxy {
                     from: attrib.bind_from.string.clone(),
                     to: attrib.bind_to.string.clone(),
                 },
@@ -433,6 +432,7 @@ impl<'a> AttributeAnalyzer<'a> {
             {
                 if let AttributeValue::Expression(expr) = &attrib.value {
                     let expr = &expressions[*expr];
+                    println!("Expression: {:?}", expr);
 
                     if !expr.is_lone_identifier {
                         // TODO: diagnostics
@@ -460,7 +460,8 @@ impl<'a> AttributeAnalyzer<'a> {
                             .registry
                             .get_module(&module_name.to_string())
                             .unwrap()
-                            .metadata
+                            .script
+                            .members
                             .get(&id_str.0)
                         {
                             // TODO: diagnostics
@@ -479,7 +480,7 @@ impl<'a> AttributeAnalyzer<'a> {
                             .unwrap()
                             .insert(
                                 source_id.to_string(),
-                                ModuleMemberType::ModuleReference {
+                                ModuleMemberKind::ModuleReference {
                                     source_id: SourceId(source_id.to_string()),
                                     logical_id: id_str.clone(),
                                 },
@@ -613,7 +614,7 @@ impl<'a> AttributeAnalyzer<'a> {
                     visited.insert(attrib.name.string.clone());
 
                     self.resolve_regular_attribute(
-                        &widget_module.metadata,
+                        &widget_module.script.members,
                         attrib,
                     );
                 }
@@ -637,10 +638,11 @@ impl<'a> AttributeAnalyzer<'a> {
                             &LogicalEventName(attrib.bind_to.string.clone());
                         // obtain the exposed event suffix, if any
                         let event = if let Some(event) = widget_module
-                            .logical_to_source_event
+                            .script
+                            .event_map
                             .get(&logical_event_name)
                         {
-                            widget_module.metadata.get(&event.0).unwrap()
+                            widget_module.script.members.get(&event.0).unwrap()
                         } else if let Some(event) = self
                             .logical_to_source_delta
                             .get(tag.name.string())
@@ -663,7 +665,7 @@ impl<'a> AttributeAnalyzer<'a> {
                         };
 
                         match event {
-                            ModuleMemberType::ExposedEvent {
+                            ModuleMemberKind::ExposedEvent {
                                 event, ..
                             } => Some(LogicalEventName(event.clone())),
                             _ => None,

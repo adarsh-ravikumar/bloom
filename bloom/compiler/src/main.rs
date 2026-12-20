@@ -1,9 +1,14 @@
+use oxc_allocator::Allocator as OxcAllocator;
+
 use crate::{
-    analysis::{AttributeAnalyzer, ExpressionAnalyzer, ModuleContext},
+    analysis::{
+        AttributeAnalyzer, ExpressionAnalyzer, ModuleContext, ScriptAnalyzer,
+    },
     codegen::GenerateTemplateJs,
     common::Source,
     ir::TemplateIrGen,
-    module::{Module, ModuleRegistry, ModuleType},
+    module::{Module, ModuleKind, ModuleRegistry},
+    parser::Parser,
 };
 
 use std::{fmt::Write, fs};
@@ -22,66 +27,71 @@ fn main() {
     let sources = [
         (
             "text",
-            ModuleType::Widget,
+            ModuleKind::Widget,
             Source::from_path("sandbox/widgets/text.bloom").unwrap(),
         ),
         (
             "button",
-            ModuleType::Widget,
+            ModuleKind::Widget,
             Source::from_path("sandbox/widgets/button.bloom").unwrap(),
         ),
         (
             "slider",
-            ModuleType::Widget,
+            ModuleKind::Widget,
             Source::from_path("sandbox/widgets/slider.bloom").unwrap(),
         ),
         (
             "column",
-            ModuleType::Widget,
+            ModuleKind::Widget,
             Source::from_path("sandbox/widgets/column.bloom").unwrap(),
         ),
         (
             "row",
-            ModuleType::Widget,
+            ModuleKind::Widget,
             Source::from_path("sandbox/widgets/row.bloom").unwrap(),
         ),
         (
             "todo",
-            ModuleType::Widget,
+            ModuleKind::Widget,
             Source::from_path("sandbox/widgets/todo.bloom").unwrap(),
         ),
         (
             "input",
-            ModuleType::Widget,
+            ModuleKind::Widget,
             Source::from_path("sandbox/widgets/input.bloom").unwrap(),
         ),
         (
             "task",
-            ModuleType::Widget,
+            ModuleKind::Widget,
             Source::from_path("sandbox/widgets/task.bloom").unwrap(),
         ),
-        // (
-        //     "slider",
-        //     ModuleType::Widget,
-        //     Source::from_path("sandbox/widgets/slider.bloom").unwrap(),
-        // ),
-        // (
-        //     "inspector",
-        //     ModuleType::Panel,
-        //     Source::from_path("sandbox/panels/inspector.bloom").unwrap(),
-        // ),
+        (
+            "inspector",
+            ModuleKind::Panel,
+            Source::from_path("sandbox/panels/inspector.bloom").unwrap(),
+        ),
     ];
 
     let mut registry = ModuleRegistry::new();
 
-    for (name, r#type, source) in &sources {
-        println!("\n Frontend analysis on module[{:?}]: {}", r#type, name);
-        Module::frontend_analysis(
-            &mut registry,
-            name.to_string(),
-            *r#type,
-            source,
-        );
+    for (name, kind, source) in &sources {
+        println!("\n Frontend analysis on module[{:?}]: {}", kind, name);
+
+        let mut parser = Parser::new(source);
+        let result = parser.parse();
+
+        let mut module =
+            Module::from_parse_result(name.to_string(), *kind, result);
+
+        let oxc_allocator = OxcAllocator::new();
+        ScriptAnalyzer::new().analyze(&mut module, &oxc_allocator);
+
+        if name == &"slider" {
+            println!("SLIDER SYMBOL USES");
+            println!("{:?}", module.script.symbol_uses);
+        }
+
+        registry.register(name.to_string(), module);
     }
 
     // println!("\nPerforming dependency analysis:");
@@ -99,12 +109,12 @@ fn main() {
 
             let context = ModuleContext {
                 name: &module.name,
-                metadata: &module.metadata,
-                expressions: &module.expressions,
-                logical_to_source_map: &module.logical_to_source_event,
+                members: &module.script.members,
+                expressions: &module.script.expressions,
+                logical_to_source_map: &module.script.event_map,
             };
 
-            attribute_analyzer.visit_module(&module.root, &context);
+            attribute_analyzer.visit_module(&module.template.root, &context);
         }
 
         (
@@ -120,9 +130,12 @@ fn main() {
         for module in &order {
             let module = &mut registry.modules[*module];
             println!("\n Expression analysis on module: {}", module.name);
-            expression_analyzer.analyze(&module.name, &mut module.expressions);
             expression_analyzer
-                .analyze_symbol_uses(&module.name, &mut module.symbol_uses);
+                .analyze(&module.name, &mut module.script.expressions);
+            expression_analyzer.analyze_symbol_uses(
+                &module.name,
+                &mut module.script.symbol_uses,
+            );
         }
 
         registry.apply_delta(interface_delta);
@@ -133,7 +146,7 @@ fn main() {
     for module in &order {
         let module = &mut registry.modules[*module];
 
-        if let Some(root) = &module.root {
+        if let Some(root) = &module.template.root {
             let mut ir_gen = TemplateIrGen::new(root, &slots);
             ir_gen.generate_ir();
 
@@ -144,20 +157,23 @@ fn main() {
                 slots.get(&module.name),
             );
 
-            if let Some(style) = &module.style {
+            if let Some(style) = &module.style.src {
                 writeln!(&mut style_buffer, "{}", style.string);
             }
 
-            let promote_root = if let Some(root) = &module.root {
+            let promote_root = if matches!(module.kind, ModuleKind::Widget)
+                && let Some(root) = &module.template.root
+            {
                 root.nodes.len() == 1
             } else {
                 false
             };
 
-            let res = codegen.generate(promote_root);
+            let res = codegen.generate(module.kind, promote_root);
             let file_name =
                 utils::normalize_case(&module.name, utils::Case::SnakeCase);
-            let path = format!("sandbox/vite/src/widgets/{}.js", file_name);
+            let path =
+                format!("sandbox/vite/src/{:?}s/{}.js", module.kind, file_name);
             fs::write(path, res);
         }
     }

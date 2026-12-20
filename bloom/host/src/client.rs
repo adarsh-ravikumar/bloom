@@ -14,6 +14,7 @@ pub fn handle_client_lifecycle(
     command_channel: CommandChannel,
     event_channel: EventChannel,
 ) -> Result<(), BloomError> {
+    println!("Host!");
     let listener = TcpListener::bind("127.0.0.1:31415")
         .map_err(|_| BloomError::TcpBindFailed)?;
 
@@ -33,6 +34,7 @@ pub fn handle_client_lifecycle(
 
         // client has connected
         let connection = BloomConnection::from_bytes(connection_packet.into())?;
+        println!("Client connected: {:?}", connection);
 
         global_state().set_client(Some(connection.clone()));
 

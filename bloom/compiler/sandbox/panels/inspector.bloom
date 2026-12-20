@@ -1,8 +1,8 @@
 <script>
-  let brightness: number;
-  let contrast: number;
-  let saturation: number;
-  let hue: number;
+  let brightness: number = 0;
+  let contrast: number = 0;
+  let saturation: number = 0;
+  let hue: number = 0;
 
   enum Format {
     PNG,
@@ -26,49 +26,51 @@
   }
 </script>
 
-<panel floatable dockable>
-  <column>
-    <text>Image Editor</text>
+<column>
+  <text>Image Editor</text>
 
-    <row>
-      <slider id="brightness" min={0} max={100} step={1} value:brightness/>
-      <text>{brightness}%</text>
-    </row>
+  <row>
+    <slider id={brightness_slider} min={0} max={100} step={1} value:brightness/>
+    <text>{brightness}%</text>
+  </row>
 
-    <row>
-      <slider id="contrast" min={0} max={100} step={1} value:contrast/>
-      <text>{contrast}%</text>
-    </row>
+  <row>
+    <slider id={contrast_slider} min={0} max={100} step={1} value:contrast/>
+    <text>{contrast}%</text>
+  </row>
 
-    <row>
-      <slider id="saturation" min={0} max={100} step={1} value:saturiation/>
-      <text>{saturation}%</text>
-    </row>
+  <row>
+    <slider id={saturation_slider} min={0} max={100} step={1} value:saturation/>
+    <text>{saturation}%</text>
+  </row>
 
-    <row>
-      <slider id="hue" min={0} max={100} step={0.5} value:hue/>
-      <text>{hue}%</text>
-    </row>
+  <row>
+    <slider id={hue_slider} min={0} max={100} step={0.5} value:hue/>
+    <text>{hue}%</text>
+  </row>
 
-    <row>
-      <button id="cw" on:click>
-        <image src="cw.svg" />
-      </button>
+  <row>
+    <button id={cw} on:click>
+      CW
+      <!-- <image src="cw.svg" /> -->
+    </button>
 
-      <button id="ccw" on:click>
-        <image src="cw.svg" />
-      </button>
-    </row>
+    <button id={ccw} on:click>
+      CCW
+      <!-- <image src="ccw.svg" /> -->
+    </button>
+  </row>
 
-    <row>
-      <dropdown from={Format} value:format></dropdown>
-      <radio value:scale>
-        <option value={0.5}> 0.5x </option>
-        <option value={1}> 1x </option>
-        <option value={1.5}> 1.5x </option>
-        <option value={2}> 2x </option>
-      </radio>
-      <button on:click={exportImage}>Export</button>
-    </row>
-  </column>
-</panel>
+  <!-- 
+  <row>
+    <dropdown from={Format} value:format></dropdown>
+    <radio value:scale>
+      <option value={0.5}> 0.5x </option>
+      <option value={1}> 1x </option>
+      <option value={1.5}> 1.5x </option>
+      <option value={2}> 2x </option>
+    </radio>
+    <button on:click={exportImage}>Export</button>
+  </row>
+  -->
+</column>

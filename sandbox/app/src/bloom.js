@@ -210,6 +210,7 @@ export class Widget {
 
     this.root.className = [...classes].join(" ");
   }
+
   setClassAttribute(value) {
     const source = this._classAttributeSource;
 
@@ -231,6 +232,7 @@ export class Widget {
       this.setClasses(source, value);
     }
   }
+
   setRoot(widget) {
     for (const [source, classes] of widget._classes) {
       this._classes.set(source, classes);
@@ -270,6 +272,14 @@ export class Widget {
     this.slot = {};
     this._children.length = 0;
     this._cleanup.length = 0;
+  }
+}
+
+export class Panel extends Widget {
+  constructor() {
+    super(false);
+    this.root = document.createElement("div");
+    this.setClasses("BLOOM-TYPE", "b-panel");
   }
 }
 

@@ -1,13 +1,13 @@
 use std::collections::HashMap;
 
 use crate::{
+    analysis::{Alias, Enum, Interface, TypeAnnotation},
     common::{Span, SpannedString},
     module::{LogicalId, SourceId},
-    parser::{Alias, Enum, Interface, TypeAnnotation},
 };
 
 #[derive(Debug, Clone)]
-pub enum SymbolUseType {
+pub enum SymbolUseKind {
     GlobalState,
     GlobalVariable,
     GlobalFunction,
@@ -27,7 +27,7 @@ pub enum SlotMembers {
 #[derive(Debug, Clone)]
 pub struct SymbolUse {
     pub r#use: SpannedString,
-    pub r#type: SymbolUseType,
+    pub kind: SymbolUseKind,
     pub context: usize,
     pub object_property_shorthand: bool,
 }
@@ -77,7 +77,7 @@ pub struct Function {
 }
 
 #[derive(Debug, Clone)]
-pub enum ModuleMemberType {
+pub enum ModuleMemberKind {
     // event, command and reactive hold Option<Function> because their entries are
     // first populated by the preprocessor. it is only during script analysis that the actual
     // functions are parsed
@@ -115,4 +115,4 @@ pub enum ModuleMemberType {
     },
 }
 
-pub type ModuleMetadata = HashMap<String, ModuleMemberType>;
+pub type ModuleMembers = HashMap<String, ModuleMemberKind>;

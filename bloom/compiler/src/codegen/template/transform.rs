@@ -1,7 +1,7 @@
 use crate::{
     codegen::GenerateTemplateJs,
     common::{Span, SpannedString},
-    module::{SymbolUse, SymbolUseType},
+    module::{SymbolUse, SymbolUseKind},
     utils,
 };
 
@@ -32,8 +32,8 @@ impl<'a> GenerateTemplateJs<'a> {
             }
 
             // transform the use
-            match r#use.r#type {
-                SymbolUseType::GlobalState => {
+            match r#use.kind {
+                SymbolUseKind::GlobalState => {
                     res.push_str("this.");
 
                     let state_name = utils::normalize_case(
@@ -46,9 +46,9 @@ impl<'a> GenerateTemplateJs<'a> {
                     res.push_str(".value");
                 }
 
-                SymbolUseType::GlobalVariable
-                | SymbolUseType::ModuleReference
-                | SymbolUseType::GlobalFunction => {
+                SymbolUseKind::GlobalVariable
+                | SymbolUseKind::ModuleReference
+                | SymbolUseKind::GlobalFunction => {
                     res.push_str("this.");
 
                     // let name = utils::normalize_case(
@@ -59,7 +59,7 @@ impl<'a> GenerateTemplateJs<'a> {
                     res.push_str(&span_str.string);
                 }
 
-                SymbolUseType::TemplateContext => {
+                SymbolUseKind::TemplateContext => {
                     let state_name = utils::normalize_case(
                         &span_str.string,
                         utils::Case::CamelCase,
@@ -70,11 +70,11 @@ impl<'a> GenerateTemplateJs<'a> {
                     res.push_str(".value");
                 }
 
-                SymbolUseType::Local | SymbolUseType::Unknown => {
+                SymbolUseKind::Local | SymbolUseKind::Unknown => {
                     res.push_str(&span_str.string);
                 }
 
-                SymbolUseType::GlobalUnresolved => unreachable!(),
+                SymbolUseKind::GlobalUnresolved => unreachable!(),
             }
 
             prev_use_end = span.end;
@@ -87,7 +87,7 @@ impl<'a> GenerateTemplateJs<'a> {
     }
 
     pub fn rewrite_expression(&self, expr_id: usize) -> String {
-        let expr = &self.module.expressions[expr_id];
+        let expr = &self.module.script.expressions[expr_id];
         let source = &expr.source.string;
 
         if expr.symbol_uses.is_empty() {
@@ -99,13 +99,14 @@ impl<'a> GenerateTemplateJs<'a> {
 
     pub fn rewrite_span_in_script(&self, source: &SpannedString) -> String {
         let mut l = 0usize;
-        let mut r = self.module.symbol_uses.len();
+        let mut r = self.module.script.symbol_uses.len();
 
         // find first use with start >= source.span.start
         while l < r {
             let mid = l + (r - l) / 2;
 
-            if self.module.symbol_uses[mid].r#use.span.start < source.span.start
+            if self.module.script.symbol_uses[mid].r#use.span.start
+                < source.span.start
             {
                 l = mid + 1;
             } else {
@@ -115,14 +116,15 @@ impl<'a> GenerateTemplateJs<'a> {
 
         let start: usize = l;
 
-        let mut r = self.module.symbol_uses.len();
+        let mut r = self.module.script.symbol_uses.len();
         let mut l = start;
 
         // find first use with start > source.span.end
         while l < r {
             let mid = l + (r - l) / 2;
 
-            if self.module.symbol_uses[mid].r#use.span.start <= source.span.end
+            if self.module.script.symbol_uses[mid].r#use.span.start
+                <= source.span.end
             {
                 l = mid + 1;
             } else {
@@ -132,7 +134,7 @@ impl<'a> GenerateTemplateJs<'a> {
 
         let end = l;
 
-        let symbol_uses = &self.module.symbol_uses[start..end];
+        let symbol_uses = &self.module.script.symbol_uses[start..end];
 
         if symbol_uses.is_empty() {
             source.string.clone()

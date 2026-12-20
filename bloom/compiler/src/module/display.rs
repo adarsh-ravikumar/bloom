@@ -19,7 +19,7 @@ impl Module {
             Part::Expression(expr) => {
                 println!(
                     "{indent}expr: {:?}",
-                    self.get_expression(*expr).source.string
+                    self.script.get_expression(*expr).source.string
                 );
             }
         }
@@ -54,7 +54,7 @@ impl Module {
                         AttributeValue::Expression(expr) => {
                             println!(
                                 "{indent}   {name}: {}",
-                                self.get_expression(*expr).source.string
+                                self.script.get_expression(*expr).source.string
                             );
                         }
 
@@ -79,7 +79,10 @@ impl Module {
                             AttributeValue::Expression(expr) => {
                                 println!(
                                     " = {}",
-                                    self.get_expression(*expr).source.string
+                                    self.script
+                                        .get_expression(*expr)
+                                        .source
+                                        .string
                                 );
                             }
                             AttributeValue::Parts(parts) => {
@@ -126,7 +129,7 @@ impl Module {
                 FragmentNode::Expression(expr) => {
                     println!(
                         "{base_indent}expr: {:?}",
-                        self.get_expression(*expr).source.string
+                        self.script.get_expression(*expr).source.string
                     );
                 }
 
@@ -139,7 +142,8 @@ impl Module {
                     Control::If(if_block) => {
                         println!(
                             "{base_indent}if: {:?}",
-                            self.get_expression(if_block.condition)
+                            self.script
+                                .get_expression(if_block.condition)
                                 .source
                                 .string
                         );
@@ -149,7 +153,8 @@ impl Module {
                         for elif in &if_block.elifs {
                             println!(
                                 "{base_indent}elif: {:?}",
-                                self.get_expression(elif.condition)
+                                self.script
+                                    .get_expression(elif.condition)
                                     .source
                                     .string
                             );
@@ -167,7 +172,8 @@ impl Module {
                         println!("{base_indent}each:");
                         println!(
                             "{child_indent}expr: {:?}",
-                            self.get_expression(each_block.expression)
+                            self.script
+                                .get_expression(each_block.expression)
                                 .source
                                 .string
                         );
@@ -185,17 +191,17 @@ impl Module {
 
     pub fn display(&self) {
         println!("AST");
-        if let Some(root) = &self.root {
+        if let Some(root) = &self.template.root {
             self.display_fragment(root, 0, '|');
         }
 
-        println!("\nMetadata");
-        for (name, mem) in &self.metadata {
+        println!("\nScript Data");
+        for (name, mem) in &self.script.members {
             println!("{}: {:?}", name, mem);
         }
 
         println!("\nDependencies");
-        for (name, occ) in &self.dependencies {
+        for (name, occ) in &self.template.dependencies {
             println!("{} [{}]", name, occ);
         }
     }

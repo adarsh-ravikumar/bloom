@@ -1,7 +1,7 @@
 use crate::{
     common::{Span, SpannedString},
     diagnostic::{
-        Diagnostic, DiagnosticClass, DiagnosticSeverity, IdentType, Label,
+        Diagnostic, DiagnosticClass, DiagnosticSeverity, IdentKind, Label,
         LabelKind,
     },
     parser::Parser,
@@ -34,7 +34,7 @@ impl<'a> Parser<'a> {
         self.diagnostics.push(
         Diagnostic {
             severity: DiagnosticSeverity::Error,
-            class: DiagnosticClass::InvalidIdentifier(IdentType::Tag),
+            class: DiagnosticClass::InvalidIdentifier(IdentKind::Tag),
             msg: "invalid tag name".into(),
             location: Span::new(start, end),
             labels: vec![Label {
@@ -57,7 +57,7 @@ impl<'a> Parser<'a> {
 
         self.diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Error,
-            class: DiagnosticClass::InvalidIdentifier(IdentType::Tag),
+            class: DiagnosticClass::InvalidIdentifier(IdentKind::Tag),
             msg: "invalid control block name".into(),
             location: Span::new(start, end),
             labels: vec![Label {
@@ -77,7 +77,7 @@ impl<'a> Parser<'a> {
 
         self.diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Error,
-            class: DiagnosticClass::InvalidIdentifier(IdentType::Tag),
+            class: DiagnosticClass::InvalidIdentifier(IdentKind::Tag),
             msg: "invalid closing tag name".into(),
             location: Span::new(start, end),
             labels: vec![Label {
@@ -100,7 +100,7 @@ impl<'a> Parser<'a> {
 
         self.diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Error,
-            class: DiagnosticClass::InvalidIdentifier(IdentType::Attribute),
+            class: DiagnosticClass::InvalidIdentifier(IdentKind::Attribute),
             msg: "invalid attribute name".into(),
             location: Span::new(start, end),
             labels: vec![Label {
@@ -123,7 +123,7 @@ impl<'a> Parser<'a> {
 
         self.diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Error,
-            class: DiagnosticClass::InvalidIdentifier(IdentType::EachContext),
+            class: DiagnosticClass::InvalidIdentifier(IdentKind::EachContext),
             msg: "invalid each context name".into(),
             location: Span::new(start, end),
             labels: vec![Label {

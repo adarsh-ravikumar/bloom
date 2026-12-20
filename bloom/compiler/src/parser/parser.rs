@@ -1,13 +1,11 @@
-use oxc_allocator::Allocator as OxcAllocator;
+use std::collections::HashMap;
 
 use crate::{
     analysis::PlatformNamespace,
     common::{EMPTY_SPAN, Source, Span, SpannedString},
     diagnostic::Diagnostic,
-    module::{
-        Expression, ExpressionId, Module, ModuleMemberType, ModuleMetadata,
-    },
-    parser::{ScriptAnalyzer, nodes::*},
+    module::{Expression, ExpressionId, ModuleMemberKind, ModuleMembers},
+    parser::nodes::*,
 };
 
 #[derive(Default)]
@@ -22,11 +20,10 @@ pub struct Parser<'a> {
     pub src: &'a Source,
     pub diagnostics: Vec<Diagnostic>,
 
-    oxc_allocator: OxcAllocator,
-    script_analyzer: ScriptAnalyzer,
+    expressions: Vec<Expression>,
+    dependencies: HashMap<String, Span>,
     script: Option<GuestSource>,
     style: Option<GuestSource>,
-    module: &'a mut Module,
 
     // stacks for handling block-related diagnostics
     open_tags: Vec<TagName>,
@@ -42,24 +39,31 @@ pub struct Parser<'a> {
     current_platform_tag_type: Option<PlatformNamespace>,
 }
 
+pub struct ParserResult {
+    pub root: Fragment,
+    pub dependencies: HashMap<String, Span>,
+    pub script_src: Option<String>,
+    pub expressions: Vec<Expression>,
+    pub members: ModuleMembers,
+    pub style_src: Option<SpannedString>,
+}
+
 const COMMAND: &str = "command";
 const EVENT: &str = "event";
 const REACTIVE: &str = "reactive";
 const RESERVED_TAGS: [&str; 2] = ["panel", "slot"];
 
 impl<'a> Parser<'a> {
-    pub fn new(src: &'a Source, module: &'a mut Module) -> Self {
+    pub fn new(src: &'a Source) -> Self {
         Self {
             pos: 0,
             src,
+            diagnostics: Vec::new(),
 
-            oxc_allocator: OxcAllocator::new(),
-            script_analyzer: ScriptAnalyzer::new(),
+            expressions: Vec::new(),
+            dependencies: HashMap::new(),
             script: None,
             style: None,
-            module,
-
-            diagnostics: Vec::new(),
 
             open_tags: Vec::new(),
             open_controls: Vec::new(),
@@ -73,29 +77,27 @@ impl<'a> Parser<'a> {
         }
     }
 
-    pub fn parse(&mut self) {
-        let frag = self.parse_fragment(&[FragmentEnd::Root]);
+    pub fn parse(&mut self) -> ParserResult {
+        let root = self.parse_fragment(&[FragmentEnd::Root]);
 
-        let mut metadata = ModuleMetadata::new();
+        let mut members = ModuleMembers::new();
 
-        let script = self.script.take().unwrap_or_default();
-
-        self.module.root = Some(frag);
-        self.module.script = (
-            script.open,
-            self.preprocess_script(&mut metadata, script.source),
-        );
-
-        self.module.style = if let Some(style) = &mut self.style {
-            Some(std::mem::take(&mut style.source))
+        let script_src = if let Some(source) = self.script.take() {
+            let processed_source =
+                self.preprocess_script(&mut members, source.source);
+            Some(processed_source)
         } else {
             None
         };
 
-        self.module.metadata = metadata;
-
-        self.script_analyzer
-            .analyze(&mut self.module, &self.oxc_allocator);
+        ParserResult {
+            root,
+            members,
+            dependencies: std::mem::take(&mut self.dependencies),
+            expressions: std::mem::take(&mut self.expressions),
+            script_src,
+            style_src: self.style.take().map(|src| src.source),
+        }
     }
 
     fn consume(&mut self, by: usize) {
@@ -254,7 +256,7 @@ impl<'a> Parser<'a> {
 
                 _ => {
                     // default to parse text
-                    if let Some(text) = self.parse_text(&[b'<', b'{']) {
+                    if let Some(text) = self.parse_text(b"<{") {
                         parts.push(Part::Text(text))
                     }
                 }
@@ -317,14 +319,13 @@ impl<'a> Parser<'a> {
 
     fn parse_embedded_expression(&mut self, delim: &str) -> ExpressionId {
         let source = self.identify_guest_boundary(delim);
-        let mut expr = Expression::new(source, self.context_vars.clone());
+        let expr = Expression::new(source, self.context_vars.clone());
 
-        println!("EXPRESSION: {expr:?}");
+        let id = self.expressions.len();
 
-        self.script_analyzer
-            .parse_expression(&mut expr, &self.oxc_allocator);
+        self.expressions.push(expr);
 
-        self.module.insert_expression(expr)
+        id
     }
 
     fn identify_guest_boundary(&mut self, delim: &str) -> SpannedString {
@@ -453,7 +454,9 @@ impl<'a> Parser<'a> {
     fn parse_ident(&mut self, delim: &[u8]) -> SpannedString {
         let start = self.pos;
 
-        if !matches!(self.peek(0), b'a'..b'z' | b'A'..b'Z' | b'_' | b'$') {
+        if !(self.peek(0).is_ascii_alphabetic()
+            || matches!(self.peek(0), b'_' | b'$'))
+        {
             let mut sync_set = delim
                 .iter()
                 .map(|&b| Self::byte_to_str(b))
@@ -477,7 +480,8 @@ impl<'a> Parser<'a> {
                 break;
             }
 
-            let is_valid_char = matches!(cur, b'a'..b'z' | b'A'..b'Z' | b'0'..b'9' | b'$' | b'_');
+            let is_valid_char =
+                cur.is_ascii_alphanumeric() || matches!(cur, b'$' | b'_');
 
             if !is_valid_char {
                 let mut sync_set = delim
@@ -508,7 +512,7 @@ impl<'a> Parser<'a> {
         let name_start = self.pos; // record for diagnostics
         let mut tag_name = TagName::default();
 
-        let mut namespace_prefix = self.parse_ident(&[b':', b'>', b'/']);
+        let mut namespace_prefix = self.parse_ident(b":>/");
         let is_namespaced = self.eat(":");
 
         if self.current_platform_tag_type.is_none()
@@ -545,7 +549,7 @@ impl<'a> Parser<'a> {
                     });
             }
 
-            let name = self.parse_ident(&[b'>', b'/']);
+            let name = self.parse_ident(b">/");
 
             if name.span == EMPTY_SPAN {
                 // TODO: diagnostics
@@ -680,7 +684,7 @@ impl<'a> Parser<'a> {
                     self.emit_unclosed_expression(expr_start);
                 }
 
-                let name = self.module.get_expression(expr).source.clone();
+                let name = self.expressions.get(expr).unwrap().source.clone();
 
                 attributes.push(Attribute::Regular(RegularAttribute {
                     name,
@@ -693,7 +697,7 @@ impl<'a> Parser<'a> {
 
             // ident
             let start = self.pos; // record for diagnostics
-            let name = self.parse_ident(&[b'=', b'{', b'>', b'"', b'\'', b':']);
+            let name = self.parse_ident(b"={>\"':");
 
             if name.span == EMPTY_SPAN {
                 self.emit_invalid_attribute_name(start, self.pos);
@@ -707,8 +711,7 @@ impl<'a> Parser<'a> {
 
                 let bind_from = name;
 
-                let bind_to = self
-                    .parse_ident(&[b'=', b'{', b'>', b'"', b'\'', b':', b'/']);
+                let bind_to = self.parse_ident(b"={>\"':/");
 
                 let bind_to = if bind_to.span == EMPTY_SPAN {
                     bind_from.clone()
@@ -839,12 +842,10 @@ impl<'a> Parser<'a> {
             None => {
                 let key = &tag.name.name.string;
 
-                if !self.module.dependencies.contains_key(key)
+                if !self.dependencies.contains_key(key)
                     && !RESERVED_TAGS.contains(&key.as_str())
                 {
-                    self.module
-                        .dependencies
-                        .insert(key.clone(), tag.name.span());
+                    self.dependencies.insert(key.clone(), tag.name.span());
                 }
             }
 
@@ -1042,7 +1043,7 @@ impl<'a> Parser<'a> {
         // parse_ident handles whitespace internally.
         // b' ' is passed here to keep the API simple
         // rather than introducing an Option<u8>
-        let name = self.parse_ident(&[b' ']);
+        let name = self.parse_ident(b" ");
         if name.span == EMPTY_SPAN {
             self.emit_invalid_control_name(name.span.start, name.span.end);
         }
@@ -1199,7 +1200,7 @@ impl<'a> Parser<'a> {
             self.emit_unclosed_expression(expr_start);
         }
 
-        let span = self.module.get_expression(expr).source.span;
+        let span = self.expressions.get(expr).unwrap().source.span;
 
         if span == EMPTY_SPAN {
             self.emit_expected_control_expression(control_start, "if");
@@ -1294,7 +1295,7 @@ impl<'a> Parser<'a> {
             self.emit_unclosed_expression(expr_start);
         }
 
-        let span = self.module.get_expression(expr).source.span;
+        let span = self.expressions.get(expr).unwrap().source.span;
 
         if span == EMPTY_SPAN {
             self.emit_expected_control_expression(case_start, "elif");
@@ -1354,7 +1355,7 @@ impl<'a> Parser<'a> {
         self.consume_whitespace();
 
         let context_start = self.pos; // record for diagnostics
-        let context = self.parse_ident(&[b' ']);
+        let context = self.parse_ident(b" ");
         if context.span == EMPTY_SPAN {
             self.emit_invalid_each_context_name(context_start, self.pos);
         }
@@ -1420,7 +1421,7 @@ impl<'a> Parser<'a> {
 
         self.consume_whitespace();
 
-        let mut else_start: Span = Span::default();
+        let else_start: Span;
         let mut else_body: Option<Fragment> = None;
 
         if is_case {
@@ -1486,7 +1487,7 @@ impl<'a> Parser<'a> {
 
     fn preprocess_script(
         &mut self,
-        metadata: &mut ModuleMetadata,
+        members: &mut ModuleMembers,
         source: SpannedString,
     ) -> String {
         // "#" ("command" | "event" | "reactive") (space | tab)* <newline>
@@ -1631,12 +1632,12 @@ impl<'a> Parser<'a> {
                     );
                 }
 
-                metadata.insert(
+                members.insert(
                     fn_name,
                     match directive {
-                        COMMAND => ModuleMemberType::Command(None),
-                        EVENT => ModuleMemberType::Event(None),
-                        REACTIVE => ModuleMemberType::Reactive(None),
+                        COMMAND => ModuleMemberKind::Command(None),
+                        EVENT => ModuleMemberKind::Event(None),
+                        REACTIVE => ModuleMemberKind::Reactive(None),
                         _ => panic!("unknown directive"),
                     },
                 );

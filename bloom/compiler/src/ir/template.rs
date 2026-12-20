@@ -260,7 +260,7 @@ impl<'a> TemplateIrGen<'a> {
                     self.emit_node(IrNode::UseSlot {
                         name: tag.name.clone(),
                         parent,
-                        id: id,
+                        id,
                     });
 
                     self.visit_fragment(frag, id);

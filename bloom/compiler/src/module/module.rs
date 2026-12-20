@@ -1,18 +1,24 @@
-use std::collections::{HashMap, HashSet};
+use std::{collections::HashMap, fmt::Debug};
 
 use crate::{
-    common::{EMPTY_SPAN, Source, Span, SpannedString},
-    diagnostic::DiagnosticRenderer,
-    module::{
-        Expression, ExpressionId, ModuleMetadata, ModuleRegistry, SymbolUse,
-    },
-    parser::{Fragment, Parser},
+    common::{Span, SpannedString},
+    module::{Expression, ExpressionId, ModuleMembers, SymbolUse},
+    parser::{Fragment, parser::ParserResult},
 };
 
-#[derive(Debug, Clone, Copy)]
-pub enum ModuleType {
+#[derive(Clone, Copy)]
+pub enum ModuleKind {
     Widget,
     Panel,
+}
+
+impl Debug for ModuleKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Widget => f.write_str("widget"),
+            Self::Panel => f.write_str("panel"),
+        }
+    }
 }
 
 #[derive(Debug, Eq, Hash, PartialEq, Clone)]
@@ -22,76 +28,29 @@ pub struct LogicalEventName(pub String);
 pub struct SourceEventName(pub String);
 
 #[derive(Debug, Eq, Hash, PartialEq, Clone)]
+pub struct LogicalCommandName(pub String);
+
+#[derive(Debug, Eq, Hash, PartialEq, Clone)]
+pub struct SourceCommandName(pub String);
+
+#[derive(Debug, Eq, Hash, PartialEq, Clone)]
 pub struct LogicalId(pub String);
 
 #[derive(Debug, Eq, Hash, PartialEq, Clone)]
 pub struct SourceId(pub String);
 
-#[derive(Debug)]
-pub struct Module {
-    pub root: Option<Fragment>,
-    pub r#type: ModuleType,
-    pub script: (Span, String),
-    pub style: Option<SpannedString>,
-    pub name: String,
-    pub metadata: ModuleMetadata,
-    pub dependencies: HashMap<String, Span>, // store the span of the first occurance
+#[derive(Debug, Default)]
+pub struct Script {
+    pub src: Option<String>,
     pub symbol_uses: Vec<SymbolUse>,
     pub expressions: Vec<Expression>,
-    pub has_slots: bool,
-    pub named_slots: HashMap<String, Span>,
-    pub logical_to_source_event: HashMap<LogicalEventName, SourceEventName>,
-    pub logical_to_source_id: HashMap<LogicalId, SourceId>,
+    pub members: ModuleMembers,
+    pub event_map: HashMap<LogicalEventName, SourceEventName>,
+    pub command_map: HashMap<LogicalCommandName, SourceCommandName>,
+    pub id_map: HashMap<LogicalId, SourceId>,
 }
 
-impl Default for Module {
-    fn default() -> Self {
-        Self {
-            root: None,
-            r#type: ModuleType::Widget,
-            script: (EMPTY_SPAN, String::new()),
-            style: None,
-            metadata: ModuleMetadata::new(),
-            name: String::new(),
-            dependencies: HashMap::new(),
-            symbol_uses: Vec::new(),
-            expressions: Vec::new(),
-            has_slots: false,
-            named_slots: HashMap::new(),
-            logical_to_source_event: HashMap::new(),
-            logical_to_source_id: HashMap::new(),
-        }
-    }
-}
-
-impl Module {
-    pub fn frontend_analysis(
-        registry: &mut ModuleRegistry,
-        name: String,
-        r#type: ModuleType,
-        source: &Source,
-    ) {
-        let mut module = Self::default();
-        module.r#type = r#type;
-        module.name = name.clone();
-
-        let mut renderer = DiagnosticRenderer::new(&source);
-
-        let mut parser = Parser::new(&source, &mut module);
-
-        parser.parse();
-
-        if !parser.diagnostics.is_empty() {
-            println!("{}", renderer.render(&mut parser.diagnostics));
-            return;
-        }
-
-        module.display();
-
-        // we move the metadata to the registry, as we can retrieve it from there when needed.
-        registry.register(name, module);
-    }
-
+impl Script {
     pub fn insert_expression(&mut self, expr: Expression) -> ExpressionId {
         let id = self.expressions.len();
         self.expressions.push(expr);
@@ -101,5 +60,58 @@ impl Module {
 
     pub fn get_expression(&self, id: ExpressionId) -> &Expression {
         self.expressions.get(id).unwrap()
+    }
+}
+
+#[derive(Debug)]
+pub struct Template {
+    pub root: Option<Fragment>,
+    pub dependencies: HashMap<String, Span>, // store the span of the first occurance
+    pub has_slots: bool,
+    pub named_slots: HashMap<String, Span>,
+}
+
+#[derive(Debug)]
+pub struct Style {
+    pub src: Option<SpannedString>,
+}
+
+#[derive(Debug)]
+pub struct Module {
+    pub name: String,
+    pub kind: ModuleKind,
+    pub script: Script,
+    pub style: Style,
+    pub template: Template,
+}
+
+impl Module {
+    pub fn from_parse_result(
+        name: String,
+        kind: ModuleKind,
+        result: ParserResult,
+    ) -> Self {
+        Self {
+            name,
+            kind,
+            script: Script {
+                src: result.script_src,
+                expressions: result.expressions,
+                members: result.members,
+                symbol_uses: Vec::new(),
+                id_map: HashMap::new(),
+                event_map: HashMap::new(),
+                command_map: HashMap::new(),
+            },
+            style: Style {
+                src: result.style_src,
+            },
+            template: Template {
+                root: Some(result.root),
+                dependencies: result.dependencies,
+                has_slots: false,
+                named_slots: HashMap::new(),
+            },
+        }
     }
 }

@@ -1,44 +1,33 @@
 import * as Bloom from "../bloom.js"
 
-import Row from "./row.js"
-import Input from "./input.js"
-import Text from "./text.js"
-import Button from "./button.js"
-import Task from "./task.js"
-import Slider from "./slider.js"
-import Column from "./column.js"
+import Slider from "@widgets/slider.js"
+import Column from "@widgets/column.js"
+import Button from "@widgets/button.js"
+import Task from "@widgets/task.js"
+import Text from "@widgets/text.js"
+import Row from "@widgets/row.js"
+import Input from "@widgets/input.js"
 
 
 export default class Todo extends Bloom.Widget {
 constructor() {
 super();
 this.setClasses("BLOOM-INTRINSIC", "b-todo");
-this.taskInput = undefined; // WIDGET BINDING
-this.task = new Bloom.State(undefined); // STATE PROXY
-this.addTask = this.addTask.bind(this);
-this.mySlider = undefined; // WIDGET BINDING
-this.sliderVal = new Bloom.State(0);
 this.toggleTask = this.toggleTask.bind(this);
 this.uuid4 = this.uuid4.bind(this);
-this.sliderMax = new Bloom.State(100);
 this.sliderMin = new Bloom.State(0);
-this.deleteTask = this.deleteTask.bind(this);
-this.items = new Bloom.State([]);
+this.sliderMax = new Bloom.State(100);
+this.addTask = this.addTask.bind(this);
 this.sliderStep = new Bloom.State(1);
+this.task = new Bloom.State(undefined); // STATE PROXY
+this.mySlider = undefined; // WIDGET BINDING
+this.items = new Bloom.State([]);
+this.deleteTask = this.deleteTask.bind(this);
+this.taskInput = undefined; // WIDGET BINDING
+this.sliderVal = new Bloom.State(0);
 this.events = new Bloom.EventMap([]);
 
 }
-addTask(){
-    if (!this.task.value.trim()) return;
-
-    this.items.value.push({
-      id: this.uuid4(),
-      task: this.task.value.trim(),
-      status: undefined
-    });
-
-    this.taskInput.clear();
-  }
 toggleTask(id){
     let item = this.items.value.find(item => item.id == id);
 
@@ -52,6 +41,17 @@ uuid4(){
       () => Math.floor(Math.random() * 16).toString(16)
     ).join("");
   }
+addTask(){
+    if (!this.task.value.trim()) return;
+
+    this.items.value.push({
+      id: this.uuid4(),
+      task: this.task.value.trim(),
+      status: undefined
+    });
+
+    this.taskInput.clear();
+  }
 deleteTask(id){
     let index = this.items.value.findIndex(item => item.id == id);
 
@@ -62,8 +62,8 @@ deleteTask(id){
 
 get interface () {
 return {
-taskInput: this.taskInput,
 mySlider: this.mySlider,
+taskInput: this.taskInput,
 };
 }
 

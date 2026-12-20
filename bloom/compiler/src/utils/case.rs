@@ -1,5 +1,3 @@
-use std::fmt::Write;
-
 pub enum Case {
     PascalCase,
     CamelCase,

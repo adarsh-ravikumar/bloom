@@ -44,6 +44,7 @@ pub fn spawn_host(
     let event_handle = event_channel.clone();
 
     std::thread::spawn(move || {
+        println!("spawning host");
         bloom_host::handle_client_lifecycle(
             client_handle,
             command_handle,

@@ -1,10 +1,9 @@
 use core::fmt;
-use std::fmt::{Write, write};
 
 use crate::{
     analysis::PlatformNamespace,
     common::{Span, SpannedString},
-    module::{Expression, ExpressionId},
+    module::ExpressionId,
 };
 
 // Fragment

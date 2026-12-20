@@ -1,18 +1,17 @@
-use std::{collections::HashMap, hash::Hash};
+use std::collections::HashMap;
 
 use crate::{
-    analysis::Platform,
     common::{EMPTY_SPAN, Span, SpannedString},
     module::{
-        Expression, Function, LogicalEventName, Module, ModuleMemberType,
-        SourceEventName, SymbolUse, SymbolUseType, Variable,
+        Expression, Function, LogicalEventName, Module, ModuleMemberKind,
+        Script, SourceEventName, SymbolUse, SymbolUseKind, Variable,
     },
     utils,
 };
 
 use oxc_allocator::{Allocator as OxcAllocator, Vec as OxcVec};
 
-use oxc_ast::ast::{Declaration, Str, VariableDeclarationKind};
+use oxc_ast::ast::{Declaration, VariableDeclarationKind};
 #[rustfmt::skip]
 use oxc_ast::ast::{
     Argument as OxcArgument,
@@ -70,7 +69,7 @@ pub enum TypeAnnotation {
     Union((Span, Vec<TypeAnnotation>)),
     Literal((Span, Literal)),
 
-    TypeReference((Span, String)),
+    KindReference((Span, String)),
 
     Disallowed((Span, &'static str)),
 }
@@ -82,7 +81,7 @@ impl Default for TypeAnnotation {
 }
 
 #[derive(Debug, Clone)]
-pub enum NamedType {
+pub enum NamedKind {
     Alias(Alias, Option<Span>),
     Interface(Interface, Option<Span>),
     Enum(Enum),
@@ -124,7 +123,7 @@ pub enum Symbol {
         span: OxcSpan,
     },
 
-    Type(NamedType),
+    Kind(NamedKind),
 }
 
 #[derive(Debug)]
@@ -247,7 +246,7 @@ where
                     object_property_shorthand: self
                         .object_property_shorthand_context,
                     // mark as unknown by default. we do not know yet.
-                    r#type: SymbolUseType::Unknown,
+                    kind: SymbolUseKind::Unknown,
                 });
             }
 
@@ -795,7 +794,7 @@ where
                                     object_property_shorthand: self
                                         .object_property_shorthand_context,
                                     // mark as unknown by default. we do not know yet.
-                                    r#type: SymbolUseType::Unknown
+                                    kind: SymbolUseKind::Unknown
                                 }
                             );
 
@@ -837,7 +836,7 @@ where
                     object_property_shorthand: self
                         .object_property_shorthand_context,
                     // mark as unknown by default. we do not know yet.
-                    r#type: SymbolUseType::Unknown,
+                    kind: SymbolUseKind::Unknown,
                 });
             }
 
@@ -1506,7 +1505,7 @@ where
                         );
                     }
 
-                    let body = self.insert_in_context(
+                    self.insert_in_context(
                         context,
                         id.name.to_string(),
                         Symbol::Function(Function {
@@ -1549,7 +1548,7 @@ where
                 self.insert_in_context(
                     context,
                     stmt.id.name.to_string(),
-                    Symbol::Type(NamedType::Alias(type_annotation, generics)),
+                    Symbol::Kind(NamedKind::Alias(type_annotation, generics)),
                 );
             }
 
@@ -1650,7 +1649,7 @@ where
                 self.insert_in_context(
                     context,
                     stmt.id.name.to_string(),
-                    Symbol::Type(NamedType::Interface(fields, generics)),
+                    Symbol::Kind(NamedKind::Interface(fields, generics)),
                 );
             }
 
@@ -1692,7 +1691,7 @@ where
                 self.insert_in_context(
                     context,
                     stmt.id.name.to_string(),
-                    Symbol::Type(NamedType::Enum(variants)),
+                    Symbol::Kind(NamedKind::Enum(variants)),
                 );
             }
 
@@ -1750,7 +1749,7 @@ where
         for decl in &decl.declarations {
             // if the current variable is NOT in the global context,
             // it will never cross the semantic boundary, and hence needn't be analyzed
-            let r#type: Option<TypeAnnotation> = if context != 0 {
+            let kind: Option<TypeAnnotation> = if context != 0 {
                 None
             } else {
                 if let Some(annotation) = &decl.type_annotation {
@@ -1772,7 +1771,7 @@ where
                 Symbol::Variable(Variable {
                     source_name: String::default(),
                     span: Span::from(decl.span),
-                    type_annotation: r#type,
+                    type_annotation: kind,
                     is_state: false,
                     is_let,
                     init: init.map(|init| self.view_span(init)),
@@ -1865,8 +1864,8 @@ where
                 match &_type.element_type {
                     /*
                      * enum oxc_ast::ast::TSTupleElement<'a>
-                     * : TSOptionalType(_) => Disallowed
-                     * : TSRestType(_) => Disallowed
+                     * : TSOptionalKind(_) => Disallowed
+                     * : TSRestKind(_) => Disallowed
                      * : oxc_ast::ast::TSType<'a> variants
                      */
                     OxcTSTupleElement::TSOptionalType(_type) => {
@@ -1912,8 +1911,8 @@ where
                     match &t {
                         /*
                          * enum oxc_ast::ast::TSTupleElement<'a>
-                         * : TSOptionalType(_) => Disallowed
-                         * : TSRestType(_) => Disallowed
+                         * : TSOptionalKind(_) => Disallowed
+                         * : TSRestKind(_) => Disallowed
                          * : oxc_ast::ast::TSType<'a> variants
                          */
                         OxcTSTupleElement::TSOptionalType(_type) => {
@@ -1960,7 +1959,7 @@ where
                                 "generics",
                             ))
                         } else {
-                            TypeAnnotation::TypeReference((
+                            TypeAnnotation::KindReference((
                                 Span::from(_type.span),
                                 ident.name.to_string(),
                             ))
@@ -2145,18 +2144,18 @@ where
         &self,
         symbol: &String,
         context: usize,
-    ) -> SymbolUseType {
+    ) -> SymbolUseKind {
         let ctxt = self.context_tree.get(context).unwrap();
 
         if ctxt.symbols.contains_key(symbol) {
             if context == 0 {
-                SymbolUseType::GlobalUnresolved
+                SymbolUseKind::GlobalUnresolved
             } else {
-                SymbolUseType::Local
+                SymbolUseKind::Local
             }
         } else {
             if context == 0 {
-                SymbolUseType::Unknown
+                SymbolUseKind::Unknown
             } else {
                 self.classify_symbol_use(symbol, ctxt.parent)
             }
@@ -2165,11 +2164,11 @@ where
 
     pub fn parse_script(
         &mut self,
-        script: &String,
+        script: &str,
         oxc_allocator: &'a OxcAllocator,
     ) -> Vec<SymbolUse> {
         let body = Self::parse(script, oxc_allocator);
-        self.current_source = script.clone();
+        self.current_source = script.to_string();
 
         if self.context_tree.is_empty() {
             self.create_context(0);
@@ -2193,13 +2192,16 @@ where
 
     pub fn analyze(
         &mut self,
-        module: &'a mut Module,
+        module: &mut Module,
         oxc_allocator: &'a OxcAllocator,
     ) {
-        module.symbol_uses =
-            self.parse_script(&module.script.1, &oxc_allocator);
-
-        self.analyze_expressions(&mut module.expressions);
+        if let Some(script) = &module.script.src {
+            module.script.symbol_uses =
+                self.parse_script(script, oxc_allocator);
+        } else {
+            return; // no script to analyze
+        }
+        self.analyze_expressions(&mut module.script.expressions, oxc_allocator);
 
         // we need to now build the Members map.
         let global_context = &mut self.context_tree.get_mut(0).unwrap().symbols;
@@ -2209,35 +2211,35 @@ where
                 // create new entries for variables
                 Symbol::Variable(var) => {
                     let var = if var.is_state && var.is_export {
-                        ModuleMemberType::PublicState(var.clone())
+                        ModuleMemberKind::PublicState(var.clone())
                     } else if var.is_state {
-                        ModuleMemberType::PrivateState(var.clone())
+                        ModuleMemberKind::PrivateState(var.clone())
                     } else if var.is_export {
-                        ModuleMemberType::PublicState(var.clone())
-                        // ModuleMemberType::PublicVariable(var.clone())
+                        ModuleMemberKind::PublicState(var.clone())
+                        // ModuleMemberKind::PublicVariable(var.clone())
                     } else {
-                        ModuleMemberType::PrivateState(var.clone())
-                        // ModuleMemberType::PrivateVariable(var.clone())
+                        ModuleMemberKind::PrivateState(var.clone())
+                        // ModuleMemberKind::PrivateVariable(var.clone())
                     };
 
-                    module.metadata.insert(name.clone(), var);
+                    module.script.members.insert(name.clone(), var);
                 }
 
                 // modify existing entires (populated by the preprocessor)
                 Symbol::Function(func) => {
-                    if let Some(f) = module.metadata.get_mut(&func.source_name)
+                    if let Some(f) =
+                        module.script.members.get_mut(&func.source_name)
                     {
                         match f {
-                            ModuleMemberType::Event(e) => {
+                            ModuleMemberKind::Event(e) => {
                                 let logical_name =
                                     LogicalEventName(utils::normalize_case(
                                         &func.source_name,
                                         utils::Case::SnakeCase,
                                     ));
 
-                                if let Some(existing) = module
-                                    .logical_to_source_event
-                                    .get(&logical_name)
+                                if let Some(existing) =
+                                    module.script.event_map.get(&logical_name)
                                 {
                                     // TODO: diagnostics
                                     println!(
@@ -2247,7 +2249,7 @@ where
                                         existing
                                     );
                                 } else {
-                                    module.logical_to_source_event.insert(
+                                    module.script.event_map.insert(
                                         logical_name,
                                         SourceEventName(
                                             func.source_name.clone(),
@@ -2257,44 +2259,44 @@ where
 
                                 *e = Some(func.clone())
                             }
-                            ModuleMemberType::Command(e) => {
+                            ModuleMemberKind::Command(e) => {
                                 *e = Some(func.clone())
                             }
-                            ModuleMemberType::Reactive(e) => {
+                            ModuleMemberKind::Reactive(e) => {
                                 *e = Some(func.clone())
                             }
 
-                            // we can never encounter ModuleMemberType::Function because
+                            // we can never encounter ModuleMemberKind::Function because
                             // the preprocessor does not populate regular functions
                             _ => unreachable!(),
                         }
                     } else {
-                        module.metadata.insert(
+                        module.script.members.insert(
                             func.source_name.clone(),
-                            ModuleMemberType::Function(func.clone()),
+                            ModuleMemberKind::Function(func.clone()),
                         );
                     }
                 }
 
                 // create new entires for type definitions
-                Symbol::Type(t) => {
+                Symbol::Kind(t) => {
                     let t = match t {
-                        NamedType::Alias(annotation, _) => {
-                            ModuleMemberType::Alias(std::mem::take(annotation))
+                        NamedKind::Alias(annotation, _) => {
+                            ModuleMemberKind::Alias(std::mem::take(annotation))
                         }
 
-                        NamedType::Interface(interface, _) => {
-                            ModuleMemberType::Interface(std::mem::take(
+                        NamedKind::Interface(interface, _) => {
+                            ModuleMemberKind::Interface(std::mem::take(
                                 interface,
                             ))
                         }
 
-                        NamedType::Enum(r#enum) => {
-                            ModuleMemberType::Enum(std::mem::take(r#enum))
+                        NamedKind::Enum(r#enum) => {
+                            ModuleMemberKind::Enum(std::mem::take(r#enum))
                         }
                     };
 
-                    module.metadata.insert(name.clone(), t);
+                    module.script.members.insert(name.clone(), t);
                 }
 
                 _ => unreachable!(),
@@ -2305,41 +2307,41 @@ where
     }
 
     pub fn analyze_script(&mut self, module: &'a mut Module) {
-        for symbol_use in module.symbol_uses.iter_mut() {
+        for symbol_use in module.script.symbol_uses.iter_mut() {
             let use_type = self.classify_symbol_use(
                 &symbol_use.r#use.string,
                 symbol_use.context,
             );
 
-            if matches!(use_type, SymbolUseType::GlobalUnresolved)
+            if matches!(use_type, SymbolUseKind::GlobalUnresolved)
                 && let Some(member) =
-                    module.metadata.get(&symbol_use.r#use.string)
+                    module.script.members.get(&symbol_use.r#use.string)
             {
                 match &member {
-                    ModuleMemberType::Event(_)
-                    | ModuleMemberType::Command(_)
-                    | ModuleMemberType::Reactive(_)
-                    | ModuleMemberType::Function(_)
-                    | ModuleMemberType::RenamedEvent { .. }
-                    | ModuleMemberType::ExposedEvent { .. } => {
-                        symbol_use.r#type = SymbolUseType::GlobalFunction
+                    ModuleMemberKind::Event(_)
+                    | ModuleMemberKind::Command(_)
+                    | ModuleMemberKind::Reactive(_)
+                    | ModuleMemberKind::Function(_)
+                    | ModuleMemberKind::RenamedEvent { .. }
+                    | ModuleMemberKind::ExposedEvent { .. } => {
+                        symbol_use.kind = SymbolUseKind::GlobalFunction
                     }
 
-                    ModuleMemberType::PrivateState(_)
-                    | ModuleMemberType::PublicState(_)
-                    | ModuleMemberType::StateProxy { .. } => {
-                        symbol_use.r#type = SymbolUseType::GlobalState
+                    ModuleMemberKind::PrivateState(_)
+                    | ModuleMemberKind::PublicState(_)
+                    | ModuleMemberKind::StateProxy { .. } => {
+                        symbol_use.kind = SymbolUseKind::GlobalState
                     }
 
-                    ModuleMemberType::PrivateVariable(_)
-                    | ModuleMemberType::PublicVariable(_) => {
-                        symbol_use.r#type = SymbolUseType::GlobalVariable
+                    ModuleMemberKind::PrivateVariable(_)
+                    | ModuleMemberKind::PublicVariable(_) => {
+                        symbol_use.kind = SymbolUseKind::GlobalVariable
                     }
 
                     _ => continue,
                 }
             } else {
-                symbol_use.r#type = use_type;
+                symbol_use.kind = use_type;
             }
         }
     }
@@ -2347,20 +2349,22 @@ where
     pub fn analyze_expressions(
         &mut self,
         expressions: &'a mut Vec<Expression>,
+        oxc_allocator: &'a OxcAllocator,
     ) {
         for expr in expressions {
+            self.parse_expression(expr, oxc_allocator);
             // collect global and context uses
             for _use in &mut expr.symbol_uses {
                 let use_name = &_use.r#use.string;
 
                 if expr.context_vars.contains(&use_name) {
-                    _use.r#type = SymbolUseType::TemplateContext;
+                    _use.kind = SymbolUseKind::TemplateContext;
                 } else {
                     let use_type =
                         self.classify_symbol_use(&use_name, _use.context);
 
                     match use_type {
-                        SymbolUseType::GlobalUnresolved => {
+                        SymbolUseKind::GlobalUnresolved => {
                             if let Some(Symbol::Variable(v)) = self
                                 .context_tree
                                 .get_mut(0)
@@ -2373,17 +2377,17 @@ where
                                 v.is_state = v.is_let;
 
                                 if v.is_state {
-                                    _use.r#type = SymbolUseType::GlobalState;
+                                    _use.kind = SymbolUseKind::GlobalState;
                                 } else {
-                                    _use.r#type = SymbolUseType::GlobalVariable;
+                                    _use.kind = SymbolUseKind::GlobalVariable;
                                 }
                             } else {
                                 // not a variable, but is global. must be a function.
-                                _use.r#type = SymbolUseType::GlobalFunction;
+                                _use.kind = SymbolUseKind::GlobalFunction;
                             }
                         }
 
-                        _ => _use.r#type = use_type,
+                        _ => _use.kind = use_type,
                     }
                 }
             }
