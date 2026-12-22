@@ -88,7 +88,8 @@ impl BloomConnection {
         });
 
         Ok(BloomCommand {
-            command: "client_connected".into(),
+            command: "bloom://client/connected".into(),
+            dest: "RUNTIME".into(),
             data,
         })
     }

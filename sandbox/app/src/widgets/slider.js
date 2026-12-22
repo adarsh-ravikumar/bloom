@@ -9,10 +9,10 @@ constructor() {
 super('slider');
 this.setClasses("BLOOM-INTRINSIC", "b-slider");
 this.value = new Bloom.State(0);
-this.min = new Bloom.State(0.0);
+this.max = new Bloom.State(100.0);
 this.change = this.change.bind(this);
 this.step = new Bloom.State(1.0);
-this.max = new Bloom.State(100.0);
+this.min = new Bloom.State(0.0);
 this.events = new Bloom.WidgetEventMap(["change", ]);
 this.slot = new Bloom.Slot();
 
@@ -32,10 +32,10 @@ return value;
 get interface () {
 return {
 value: this.value,
-min: this.min,
+max: this.max,
 change: (...args) => this.change(...args),
 step: this.step,
-max: this.max,
+min: this.min,
 };
 }
 

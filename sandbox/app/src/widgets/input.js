@@ -6,19 +6,13 @@ export default class Input extends Bloom.Widget {
 constructor() {
 super('input');
 this.setClasses("BLOOM-INTRINSIC", "b-input");
-this.inputField = undefined; // WIDGET BINDING
-this.clear = this.clear.bind(this);
 this.change = this.change.bind(this);
 this.value = new Bloom.State("");
+this.clear = this.clear.bind(this);
+this.inputField = undefined; // WIDGET BINDING
 this.events = new Bloom.WidgetEventMap(["change", ]);
 
 }
-clear(){
-    console.log("Clear command invoked!");
-    this.value.value = "";
-    console.log(this.inputField);
-    this.inputField.value = "";
-  }
 change(...params) {
 const value = ((event) => {
     this.value.value = event.target.value;
@@ -27,13 +21,19 @@ const value = ((event) => {
 this.events.emit(this.id, "change", value);
 return value;
 }
+clear(){
+    console.log("Clear command invoked!");
+    this.value.value = "";
+    console.log(this.inputField);
+    this.inputField.value = "";
+  }
 
 get interface () {
 return {
-inputField: this.inputField,
-clear: (...args) => this.clear(...args),
 change: (...args) => this.change(...args),
 value: this.value,
+clear: (...args) => this.clear(...args),
+inputField: this.inputField,
 };
 }
 

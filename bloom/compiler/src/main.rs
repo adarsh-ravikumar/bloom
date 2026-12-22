@@ -70,6 +70,11 @@ fn main() {
             ModuleKind::Panel,
             Source::from_path("sandbox/panels/inspector.bloom").unwrap(),
         ),
+        (
+            "viewer",
+            ModuleKind::Panel,
+            Source::from_path("sandbox/panels/viewer.bloom").unwrap(),
+        ),
     ];
 
     let mut registry = ModuleRegistry::new();

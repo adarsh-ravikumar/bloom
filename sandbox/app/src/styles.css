@@ -1,5 +1,6 @@
 
   button {
+    display: block !important;
     background: black;
     border: none;
     border-radius: 0.25rem;
@@ -8,7 +9,6 @@
     cursor: pointer;
     scale: 1;
     transition: all 0.2s ease;
-    display: block !important;
 
     &:hover {
       scale: 1.05;
@@ -69,6 +69,14 @@
   .delete-button:hover {
     color: #d44;
     opacity: 1;
+  }
+
+
+  .image {
+      width: 400px;
+      height: auto;
+      outline: 3px solid black;
+      display: block !important;
   }
 
 

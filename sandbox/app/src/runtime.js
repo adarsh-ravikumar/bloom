@@ -9,11 +9,13 @@ class _BloomRuntime {
   }
 
   setupCommands() {
-    listen("bloom://command", (command) => {
-      if (command.event.startsWith("bloom://")) {
-        this.handleBloomCommands(command.payload);
+    listen("bloom://command", (tauriEvent) => {
+      const command = tauriEvent.payload;
+
+      if (command.command.startsWith("bloom://")) {
+        this.handleBloomCommands(command);
       } else {
-        console.log(command)
+        this.panels.get(command.dest).invoke(command.command, command.data);
       }
     })
   }

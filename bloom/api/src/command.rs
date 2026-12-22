@@ -7,6 +7,7 @@ use crate::{BloomError, Packet};
 pub struct BloomCommand {
     pub command: String,
     pub data: serde_json::Value,
+    pub dest: String,
 }
 
 impl Packet for BloomCommand {

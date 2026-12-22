@@ -3,20 +3,34 @@
   let contrast: number = 0;
   let saturation: number = 0;
   let hue: number = 0;
+
+  #command
+  function setDefaults(values) {
+    brightness = values.brightness;
+    contrast = values.contrast;
+    saturation = values.saturation;
+
+    updateValues();
+  }
+
+  #event
+  function updateValues() {
+    return { brightness, contrast, saturation }
+  }
 </script>
 
 <column>
   <text>Image Editor</text>
 
-  <slider id={brightness_slider} on:change value:brightness>
+  <slider on:change={updateValues} value:brightness>
     Brightness
   </slider>
 
-  <slider id={contrast_slider} on:change value:contrast>
+  <slider on:change={updateValues} value:contrast>
     Contrast
   </slider>
 
-  <slider id={saturation_slider} on:change value:saturation>
+  <slider on:change={updateValues} value:saturation>
     Saturation
   </slider>
 

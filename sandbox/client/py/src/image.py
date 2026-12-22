@@ -1,9 +1,10 @@
 import cv2
+import base64
 import numpy as np
 
 
 class ImageEditor:
-    def __init__(self, image_path, window_name="abc"):
+    def __init__(self, image_path, window_name="Image Editor"):
         self.original = cv2.imread(image_path)
 
         if self.original is None:
@@ -18,6 +19,8 @@ class ImageEditor:
 
         # Current edited image
         self.current = self.original.copy()
+
+        self.viewer = None
 
         cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
         self.update()
@@ -46,7 +49,7 @@ class ImageEditor:
 
         self.current = result
 
-        cv2.imshow(self.window_name, self.current)
+        # cv2.imshow(self.window_name, self.current)
 
     def change_brightness(self, value):
         """Set brightness (-255 to 255)."""
@@ -70,14 +73,22 @@ class ImageEditor:
         self.saturation = 1.0
         self.update()
 
+    def get_image_base64(self):
+        success, encoded = cv2.imencode(".jpg", self.current)
+
+        if not success:
+            raise RuntimeError("Image encoding failed")
+
+        return base64.b64encode(encoded).decode("ascii")
+
     def main_loop(self):
-        key = cv2.waitKey(10) & 0xFF
-
-        if key == ord("q") or key == 27:
-            return True
-
+        # key = cv2.waitKey(10) & 0xFF
+        #
+        # if key == ord("q") or key == 27:
+        #     return True
+        #
         return False
 
     def on_quit(self):
         print("Quitting Editor", flush=True)
-        cv2.destroyAllWindows()
+        # cv2.destroyAllWindows()

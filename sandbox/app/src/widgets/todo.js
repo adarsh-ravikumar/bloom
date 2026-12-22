@@ -1,8 +1,8 @@
 import * as Bloom from "../bloom.js"
 
-import Input from "@widgets/input.js"
 import Slider from "@widgets/slider.js"
 import Text from "@widgets/text.js"
+import Input from "@widgets/input.js"
 import Row from "@widgets/row.js"
 import Button from "@widgets/button.js"
 import Task from "@widgets/task.js"
@@ -13,21 +13,27 @@ export default class Todo extends Bloom.Widget {
 constructor() {
 super('todo');
 this.setClasses("BLOOM-INTRINSIC", "b-todo");
-this.addTask = this.addTask.bind(this);
-this.toggleTask = this.toggleTask.bind(this);
-this.uuid4 = this.uuid4.bind(this);
-this.sliderStep = new Bloom.State(1);
 this.items = new Bloom.State([]);
-this.taskInput = undefined; // WIDGET BINDING
 this.mySlider = undefined; // WIDGET BINDING
 this.sliderMax = new Bloom.State(100);
+this.uuid4 = this.uuid4.bind(this);
 this.task = new Bloom.State(undefined); // STATE PROXY
+this.sliderStep = new Bloom.State(1);
+this.taskInput = undefined; // WIDGET BINDING
 this.sliderVal = new Bloom.State(0);
-this.deleteTask = this.deleteTask.bind(this);
 this.sliderMin = new Bloom.State(0);
+this.addTask = this.addTask.bind(this);
+this.toggleTask = this.toggleTask.bind(this);
+this.deleteTask = this.deleteTask.bind(this);
 this.events = new Bloom.WidgetEventMap([]);
 
 }
+uuid4(){
+    return Array.from(
+      { length: 8 },
+      () => Math.floor(Math.random() * 16).toString(16)
+    ).join("");
+  }
 addTask(){
     if (!this.task.value.trim()) return;
 
@@ -46,12 +52,6 @@ toggleTask(id){
       item.status = item.status == "done" ? undefined : "done";
     }
   }
-uuid4(){
-    return Array.from(
-      { length: 8 },
-      () => Math.floor(Math.random() * 16).toString(16)
-    ).join("");
-  }
 deleteTask(id){
     let index = this.items.value.findIndex(item => item.id == id);
 
@@ -62,8 +62,8 @@ deleteTask(id){
 
 get interface () {
 return {
-taskInput: this.taskInput,
 mySlider: this.mySlider,
+taskInput: this.taskInput,
 };
 }
 

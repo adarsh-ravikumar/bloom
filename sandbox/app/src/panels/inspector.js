@@ -11,55 +11,50 @@ export default class Inspector extends Bloom.Panel {
 constructor() {
 super('inspector');
 this.setClasses("BLOOM-INTRINSIC", "b-inspector");
-this.saturation = new Bloom.State(0);
-this.contrast_slider = undefined; // WIDGET BINDING
-this.hue = new Bloom.State(0);
-this.saturationSliderChange = this.saturationSliderChange.bind(this);
-this.cwClick = this.cwClick.bind(this);
-this.contrastSliderChange = this.contrastSliderChange.bind(this);
-this.ccwClick = this.ccwClick.bind(this);
-this.brightness_slider = undefined; // WIDGET BINDING
-this.brightnessSliderChange = this.brightnessSliderChange.bind(this);
 this.cw = undefined; // WIDGET BINDING
+this.setDefaults = this.setDefaults.bind(this);
 this.contrast = new Bloom.State(0);
 this.brightness = new Bloom.State(0);
-this.saturation_slider = undefined; // WIDGET BINDING
+this.cwClick = this.cwClick.bind(this);
+this.ccwClick = this.ccwClick.bind(this);
+this.updateValues = this.updateValues.bind(this);
+this.hue = new Bloom.State(0);
 this.ccw = undefined; // WIDGET BINDING
-this.events = new Bloom.PanelEventMap(["saturation_slider_change", "cw_click", "contrast_slider_change", "ccw_click", "brightness_slider_change", ]);
+this.saturation = new Bloom.State(0);
+this.events = new Bloom.PanelEventMap(["cw_click", "ccw_click", "update_values", ]);
 
 }
-saturationSliderChange(e) {
-this.events.emit(this.id, "saturation_slider_change", e);
-return e;
-}
+setDefaults(values){
+    this.brightness.value = values.brightness;
+    this.contrast.value = values.contrast;
+    this.saturation.value = values.saturation;
+
+    this.updateValues();
+  }
 cwClick(e) {
 this.events.emit(this.id, "cw_click", e);
-return e;
-}
-contrastSliderChange(e) {
-this.events.emit(this.id, "contrast_slider_change", e);
 return e;
 }
 ccwClick(e) {
 this.events.emit(this.id, "ccw_click", e);
 return e;
 }
-brightnessSliderChange(e) {
-this.events.emit(this.id, "brightness_slider_change", e);
-return e;
+updateValues(...params) {
+const value = (() => {
+    return { brightness: this.brightness.value, contrast: this.contrast.value, saturation: this.saturation.value }
+  }
+)(...params);
+this.events.emit(this.id, "update_values", value);
+return value;
 }
 
 get interface () {
 return {
-contrast_slider: this.contrast_slider,
-saturationSliderChange: (...args) => this.saturationSliderChange(...args),
-cwClick: (...args) => this.cwClick(...args),
-contrastSliderChange: (...args) => this.contrastSliderChange(...args),
-ccwClick: (...args) => this.ccwClick(...args),
-brightness_slider: this.brightness_slider,
-brightnessSliderChange: (...args) => this.brightnessSliderChange(...args),
 cw: this.cw,
-saturation_slider: this.saturation_slider,
+setDefaults: (...args) => this.setDefaults(...args),
+cwClick: (...args) => this.cwClick(...args),
+ccwClick: (...args) => this.ccwClick(...args),
+updateValues: (...args) => this.updateValues(...args),
 ccw: this.ccw,
 };
 }
@@ -75,8 +70,10 @@ w4.appendChild(w5);
 w3.build();
 w2.appendChild(w3);
 const w6 = new Slider();
-w6.templateId = "brightness_slider";
-$._cleanup.push(w6.events.on("change", (e) => {this.brightnessSliderChange(e)}));
+$._cleanup.push(w6.events.on("change", (e) => {(
+this.updateValues
+)(e);
+}));
 w6.value = new Bloom.Derived({
 get: () => this.brightness.value,
 set: value => this.brightness.value = value
@@ -85,11 +82,12 @@ const w7 = w6.slot;
 const w8 = new Bloom.Parts([`\n    Brightness\n  `,]);
 w7.appendChild(w8);
 w6.build();
-this.brightness_slider = w6.interface;
 w2.appendChild(w6);
 const w9 = new Slider();
-w9.templateId = "contrast_slider";
-$._cleanup.push(w9.events.on("change", (e) => {this.contrastSliderChange(e)}));
+$._cleanup.push(w9.events.on("change", (e) => {(
+this.updateValues
+)(e);
+}));
 w9.value = new Bloom.Derived({
 get: () => this.contrast.value,
 set: value => this.contrast.value = value
@@ -98,11 +96,12 @@ const w10 = w9.slot;
 const w11 = new Bloom.Parts([`\n    Contrast\n  `,]);
 w10.appendChild(w11);
 w9.build();
-this.contrast_slider = w9.interface;
 w2.appendChild(w9);
 const w12 = new Slider();
-w12.templateId = "saturation_slider";
-$._cleanup.push(w12.events.on("change", (e) => {this.saturationSliderChange(e)}));
+$._cleanup.push(w12.events.on("change", (e) => {(
+this.updateValues
+)(e);
+}));
 w12.value = new Bloom.Derived({
 get: () => this.saturation.value,
 set: value => this.saturation.value = value
@@ -111,7 +110,6 @@ const w13 = w12.slot;
 const w14 = new Bloom.Parts([`\n    Saturation\n  `,]);
 w13.appendChild(w14);
 w12.build();
-this.saturation_slider = w12.interface;
 w2.appendChild(w12);
 const w15 = new Row();
 const w16 = w15.slot;

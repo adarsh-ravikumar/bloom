@@ -1,0 +1,19 @@
+<script>
+  let imageSource = undefined;
+
+  #command
+  function updateImage (data) {
+    imageSource = `data:image/jpeg;base64,${data.image}`;
+  }
+</script>
+
+<:img src={imageSource} class="image"/>
+
+<style>
+  .image {
+      width: 400px;
+      height: auto;
+      outline: 3px solid black;
+      display: block !important;
+  }
+</style>

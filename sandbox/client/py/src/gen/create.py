@@ -9,5 +9,7 @@ def handle_existing_panels(bloom_app, panels):
 def handle_panel_create(bloom_app, id, type):
     match type:
         case "inspector":
-            bloom_app.panels[id] = Panels.Inspector(bloom_app)
-            print(bloom_app.panels,  flush=True)
+            bloom_app.panels[id] = Panels.Inspector(bloom_app, id)
+
+        case "viewer":
+            bloom_app.panels[id] = Panels.Viewer(bloom_app, id)

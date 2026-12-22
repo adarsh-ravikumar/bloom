@@ -1,29 +1,29 @@
 import * as Bloom from "../bloom.js"
 
-import Row from "@widgets/row.js"
 import Button from "@widgets/button.js"
+import Row from "@widgets/row.js"
 
 
 export default class Task extends Bloom.Widget {
 constructor() {
 super('task');
 this.setClasses("BLOOM-INTRINSIC", "b-task");
-this.toggleItem = new Bloom.State(undefined);
 this.name = new Bloom.State(undefined);
 this.deleteItem = new Bloom.State(undefined);
 this.status = new Bloom.State(undefined);
 this.taskId = new Bloom.State(undefined);
+this.toggleItem = new Bloom.State(undefined);
 this.events = new Bloom.WidgetEventMap([]);
 
 }
 
 get interface () {
 return {
-toggleItem: this.toggleItem,
 name: this.name,
 deleteItem: this.deleteItem,
 status: this.status,
 taskId: this.taskId,
+toggleItem: this.toggleItem,
 };
 }
 

@@ -19,8 +19,6 @@ pub fn handle_inbound_terminal(
                     continue;
                 };
 
-                let command_name = command.command.as_str();
-                println!("Emitting {command:?}");
                 let _ = app_handle.emit("bloom://command", command);
             }
 

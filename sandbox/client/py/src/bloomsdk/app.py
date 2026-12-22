@@ -22,7 +22,7 @@ class BloomConnection:
 
         self._handshake()
 
-        self.send_command("bloom://client/send_existing_panels", {})
+        self.send_command("bloom://client/send_existing_panels", "RUNTIME", {})
 
         self.thread = threading.Thread(
             target=self._receive_loop,
@@ -58,9 +58,10 @@ class BloomConnection:
 
         return bytes(data)
 
-    def send_command(self, command, data=None):
+    def send_command(self, command, dest, data=None):
         packet = {
             "command": command,
+            "dest": dest,
             "data": data or {}
         }
 

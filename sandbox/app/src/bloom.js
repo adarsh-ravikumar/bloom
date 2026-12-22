@@ -313,6 +313,14 @@ export class Panel extends Widget {
     this.panelCreated = false;
   }
 
+  invoke(commandName, data) {
+    const method = this[commandName];
+
+    if (typeof method === "function") {
+      method(data);
+    }
+  }
+
   build() {
     if (!this.panelCreated) {
       this.panelCreated = true;
