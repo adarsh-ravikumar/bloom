@@ -3,19 +3,18 @@ use std::{io::Write, net::TcpStream};
 use bloom_api::{
     ClientChannel, ClientEvent, EventChannel, Packet, state::global_state,
 };
-use crossbeam_channel::select;
+use crossbeam_channel::{Receiver, select};
 
 pub fn handle_outbound_terminal(
     stream: &mut TcpStream,
-    client_channel: &ClientChannel,
+    disconnect_rx: Receiver<()>,
     event_channel: &EventChannel,
 ) {
     loop {
         select! {
-            recv(client_channel.rx()) -> msg => {
-                if let Ok(ClientEvent::Disconnected) = msg {
-                    break;
-                }
+            recv(disconnect_rx) -> _ => {
+                println!("[OUTBOUND] Connection terminated");
+                break;
             }
 
             recv(event_channel.rx()) -> msg => {
@@ -24,16 +23,18 @@ pub fn handle_outbound_terminal(
                         let bytes = event.to_bytes().unwrap();
                         let len = bytes.len() as u32;
 
-                        // even though it is possible that the writes error out due to client
-                        // disconnection, we let the inbound handle the disconnection. oubound will
-                        // simply ignore the error, if any occor.
-                        // Multiple sources of reporting disconnection might lead to race conditions
-                        let _ = stream.write_all(&len.to_be_bytes());
-                        let _ = stream.write_all(&bytes);
+                        if stream.write_all(&len.to_be_bytes()).is_err() {
+                            break;
+                        }
+
+                        if stream.write_all(&bytes).is_err() {
+                            break;
+                        }
                     }
 
                     Err(_) => {
                         global_state().terminate_app();
+                        break;
                     }
                 }
             }

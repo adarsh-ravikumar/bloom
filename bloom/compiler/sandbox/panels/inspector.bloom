@@ -3,51 +3,22 @@
   let contrast: number = 0;
   let saturation: number = 0;
   let hue: number = 0;
-
-  enum Format {
-    PNG,
-    JPG,
-    SVG
-  }
-
-  interface ExportOptions {
-    format: Format,
-    scale: number
-  }
-
-  let format: Format;
-  let scale: number;
-
-  #event
-  function exportImage(): ExportOptions {
-    return {
-        format, scale
-    };
-  }
 </script>
 
 <column>
   <text>Image Editor</text>
 
-  <row>
-    <slider id={brightness_slider} min={0} max={100} step={1} value:brightness/>
-    <text>{brightness}%</text>
-  </row>
+  <slider id={brightness_slider} on:change value:brightness>
+    Brightness
+  </slider>
 
-  <row>
-    <slider id={contrast_slider} min={0} max={100} step={1} value:contrast/>
-    <text>{contrast}%</text>
-  </row>
+  <slider id={contrast_slider} on:change value:contrast>
+    Contrast
+  </slider>
 
-  <row>
-    <slider id={saturation_slider} min={0} max={100} step={1} value:saturation/>
-    <text>{saturation}%</text>
-  </row>
-
-  <row>
-    <slider id={hue_slider} min={0} max={100} step={0.5} value:hue/>
-    <text>{hue}%</text>
-  </row>
+  <slider id={saturation_slider} on:change value:saturation>
+    Saturation
+  </slider>
 
   <row>
     <button id={cw} on:click>

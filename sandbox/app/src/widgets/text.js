@@ -4,9 +4,9 @@ import * as Bloom from "../bloom.js"
 
 export default class Text extends Bloom.Widget {
 constructor() {
-super();
+super('text');
 this.setClasses("BLOOM-INTRINSIC", "b-text");
-this.events = new Bloom.EventMap([]);
+this.events = new Bloom.WidgetEventMap([]);
 this.slot = new Bloom.Slot();
 
 }
@@ -24,5 +24,6 @@ w1.build();
 this.appendChild(w1);
 
 this.setRoot(w1);
+super.build();
 }
 }

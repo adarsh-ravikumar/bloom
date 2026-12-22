@@ -172,11 +172,13 @@ fn main() {
             let res = codegen.generate(module.kind, promote_root);
             let file_name =
                 utils::normalize_case(&module.name, utils::Case::SnakeCase);
-            let path =
-                format!("sandbox/vite/src/{:?}s/{}.js", module.kind, file_name);
+            let path = format!(
+                "../../sandbox/app/src/{:?}s/{}.js",
+                module.kind, file_name
+            );
             fs::write(path, res);
         }
     }
 
-    fs::write("sandbox/vite/src/styles.css", style_buffer);
+    fs::write("../../sandbox/app/src/styles.css", style_buffer);
 }

@@ -4,9 +4,9 @@ import * as Bloom from "../bloom.js"
 
 export default class Column extends Bloom.Widget {
 constructor() {
-super();
+super('column');
 this.setClasses("BLOOM-INTRINSIC", "b-column");
-this.events = new Bloom.EventMap([]);
+this.events = new Bloom.WidgetEventMap([]);
 this.slot = new Bloom.Slot();
 
 }
@@ -26,5 +26,6 @@ w1.build();
 this.appendChild(w1);
 
 this.setRoot(w1);
+super.build();
 }
 }

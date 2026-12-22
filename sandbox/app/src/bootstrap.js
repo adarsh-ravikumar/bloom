@@ -1,4 +1,3 @@
-import Todo from "./widgets/todo.js";
 import Inspector from "./panels/inspector.js";
 
 // bootstrap for testing purposes 

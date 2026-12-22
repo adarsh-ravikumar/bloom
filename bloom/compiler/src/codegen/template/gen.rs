@@ -456,7 +456,7 @@ impl<'a> GenerateTemplateJs<'a> {
 
                     write_buffer!(
                         self,
-                        "this.events.emit(\"{}\", value);\nreturn value;\n}}\n",
+                        "this.events.emit(this.id, \"{}\", value);\nreturn value;\n}}\n",
                         logical_event_name
                     );
                 }
@@ -501,7 +501,7 @@ impl<'a> GenerateTemplateJs<'a> {
 
                     write_buffer!(
                         self,
-                        "{to_fn_name}(e) {{\nthis.events.emit(\"{to_event_name}\", e);\nreturn e;\n}}\n"
+                        "{to_fn_name}(e) {{\nthis.events.emit(this.id, \"{to_event_name}\", e);\nreturn e;\n}}\n"
                     )
                 }
 
@@ -520,7 +520,7 @@ impl<'a> GenerateTemplateJs<'a> {
 
                     write_buffer!(
                         self,
-                        "{fn_name}(e) {{\nthis.events.emit(\"{event_string}\", e);\nreturn e;\n}}\n"
+                        "{fn_name}(e) {{\nthis.events.emit(this.id, \"{event_string}\", e);\nreturn e;\n}}\n"
                     );
                 }
 
@@ -607,6 +607,11 @@ impl<'a> GenerateTemplateJs<'a> {
 
     fn generate_module_variables(&mut self) {
         let mut event_list = Vec::new();
+
+        let mod_kind = match self.module.kind {
+            ModuleKind::Widget => "Widget",
+            ModuleKind::Panel => "Panel",
+        };
 
         write_buffer!(
             self,
@@ -745,7 +750,7 @@ impl<'a> GenerateTemplateJs<'a> {
         }
 
         // write the event list
-        write_buffer!(self, "this.events = new Bloom.EventMap([");
+        write_buffer!(self, "this.events = new Bloom.{}EventMap([", mod_kind);
         for e in &event_list {
             write_buffer!(self, "\"{e}\", ");
         }
@@ -788,8 +793,8 @@ impl<'a> GenerateTemplateJs<'a> {
 
         write!(
             &mut res,
-            "export default class {module_name} extends Bloom.{} {{\nconstructor() {{\nsuper();\n",
-            kind
+            "export default class {module_name} extends Bloom.{kind} {{\nconstructor() {{\nsuper('{}');\n",
+            &self.module.name
         ).expect("Write to result buffer failed");
 
         self.generate_module_variables();
@@ -823,7 +828,8 @@ impl<'a> GenerateTemplateJs<'a> {
                 .expect("Write to result buffer failed");
         }
 
-        writeln!(&mut res, "}}").expect("Write to result buffer failed");
+        writeln!(&mut res, "super.build();\n}}")
+            .expect("Write to result buffer failed");
 
         writeln!(&mut res, "}}").expect("Write to result buffer failed");
 

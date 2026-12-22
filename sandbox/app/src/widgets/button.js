@@ -4,10 +4,10 @@ import * as Bloom from "../bloom.js"
 
 export default class Button extends Bloom.Widget {
 constructor() {
-super();
+super('button');
 this.setClasses("BLOOM-INTRINSIC", "b-button");
 this.click = this.click.bind(this);
-this.events = new Bloom.EventMap(["click", ]);
+this.events = new Bloom.WidgetEventMap(["click", ]);
 this.slot = new Bloom.Slot();
 
 }
@@ -16,7 +16,7 @@ const value = ((e) => {
     return e.button;
   }
 )(...params);
-this.events.emit("click", value);
+this.events.emit(this.id, "click", value);
 return value;
 }
 
@@ -38,5 +38,6 @@ w1.build();
 this.appendChild(w1);
 
 this.setRoot(w1);
+super.build();
 }
 }

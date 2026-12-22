@@ -42,6 +42,7 @@ impl Pipeline {
                     }
                 }
             }
+
             let mut should_kill = false;
 
             for process in &mut processes {
@@ -60,7 +61,7 @@ impl Pipeline {
 
             if should_kill {
                 Self::kill_all_processes(processes)?;
-                let _ = shutdown_handler(1);
+                shutdown_handler(1);
                 unreachable!();
             }
 
@@ -81,7 +82,11 @@ impl Pipeline {
                 .map_err(|_| BloomError::WaitOnChildFailed)?
                 .is_none()
             {
-                let _ = child.kill();
+                unsafe {
+                    libc::kill(child.id() as libc::pid_t, libc::SIGTERM);
+                }
+
+                child.wait().map_err(|_| BloomError::WaitOnChildFailed)?;
             }
         }
 
@@ -117,7 +122,7 @@ impl Pipeline {
         });
 
         for action in &mut self.actions {
-            let _ = action()?;
+            action()?;
         }
 
         Ok(())

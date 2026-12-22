@@ -6,24 +6,24 @@ import Button from "@widgets/button.js"
 
 export default class Task extends Bloom.Widget {
 constructor() {
-super();
+super('task');
 this.setClasses("BLOOM-INTRINSIC", "b-task");
-this.deleteItem = new Bloom.State(undefined);
-this.name = new Bloom.State(undefined);
-this.taskId = new Bloom.State(undefined);
 this.toggleItem = new Bloom.State(undefined);
+this.name = new Bloom.State(undefined);
+this.deleteItem = new Bloom.State(undefined);
 this.status = new Bloom.State(undefined);
-this.events = new Bloom.EventMap([]);
+this.taskId = new Bloom.State(undefined);
+this.events = new Bloom.WidgetEventMap([]);
 
 }
 
 get interface () {
 return {
-deleteItem: this.deleteItem,
-name: this.name,
-taskId: this.taskId,
 toggleItem: this.toggleItem,
+name: this.name,
+deleteItem: this.deleteItem,
 status: this.status,
+taskId: this.taskId,
 };
 }
 
@@ -85,5 +85,6 @@ w1.build();
 this.appendChild(w1);
 
 this.setRoot(w1);
+super.build();
 }
 }

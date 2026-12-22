@@ -8,6 +8,7 @@
     cursor: pointer;
     scale: 1;
     transition: all 0.2s ease;
+    display: block !important;
 
     &:hover {
       scale: 1.05;
@@ -148,9 +149,3 @@
     }
   }
 
-
-.b-panel {
-  outline: 2px solid black;
-  width: fit-content;
-  height: fit-content;
-}

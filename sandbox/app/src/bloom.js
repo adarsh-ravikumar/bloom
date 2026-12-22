@@ -5,6 +5,7 @@ import {
   stop,
   toRaw
 } from "@vue/reactivity";
+import { BloomRuntime } from "./runtime";
 
 function unwrap(value) {
   return value instanceof State ? value.value : value;
@@ -161,14 +162,42 @@ export class EventMap {
     }
   }
 
-  emit(event, e) {
+  emit(source, event, e) {
     for (const listener of this._listeners[event])
       listener(e)
   }
 }
 
+export class PanelEventMap extends EventMap {
+  constructor(events) {
+    super(events);
+  }
+
+  emit(source, event, e) {
+    super.emit(source, event, e);
+    BloomRuntime.emitEvent(event, source, e)
+  }
+}
+
+export class WidgetEventMap extends EventMap {
+  constructor(events) {
+    super(events);
+  }
+};
+
+function uuid4() {
+  return Array.from(
+    { length: 8 },
+    () => Math.floor(Math.random() * 16).toString(16)
+  ).join("");
+}
+
 export class Widget {
-  constructor(buildRoot = true) {
+  constructor(type, buildRoot = true) {
+    this.id = uuid4();
+
+    this.type = type;
+
     this.slot = {};
 
     this._cleanup = [];
@@ -181,7 +210,8 @@ export class Widget {
 
     if (buildRoot) {
       this.root = document.createElement("div");
-      this.setClasses("BLOOM-INTRINSIC", "widget");
+      this.setClasses("BLOOM-ENTITY-TYPE", "widget");
+      this.setClasses("BLOOM-ENTITY-ID", this.id);
     }
   }
 
@@ -276,10 +306,18 @@ export class Widget {
 }
 
 export class Panel extends Widget {
-  constructor() {
-    super(false);
+  constructor(type) {
+    super(type, false);
     this.root = document.createElement("div");
-    this.setClasses("BLOOM-TYPE", "b-panel");
+    this.setClasses("BLOOM-ENTITY-TYPE", "panel");
+    this.panelCreated = false;
+  }
+
+  build() {
+    if (!this.panelCreated) {
+      this.panelCreated = true;
+      BloomRuntime.registerPanel(this);
+    }
   }
 }
 

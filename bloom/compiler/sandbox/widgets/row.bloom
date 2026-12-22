@@ -1,3 +1,7 @@
-<:div class="row" style="display: flex;">
+<script>
+  export let gap: string = "";
+</script>
+
+<:div class="row" style="display: flex; gap: {gap}">
   <slot />
 </:div>

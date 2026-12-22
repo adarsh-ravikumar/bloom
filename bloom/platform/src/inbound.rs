@@ -20,8 +20,8 @@ pub fn handle_inbound_terminal(
                 };
 
                 let command_name = command.command.as_str();
-                println!("Emitting {command_name}");
-                let _ = app_handle.emit(command_name, command.data);
+                println!("Emitting {command:?}");
+                let _ = app_handle.emit("bloom://command", command);
             }
 
             recv(frontend_channel.rx()) -> msg => {

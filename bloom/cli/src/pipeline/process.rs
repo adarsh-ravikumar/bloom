@@ -45,14 +45,20 @@ impl Process {
 
         if let Some(stdout) = stdout {
             let stream = self.stream;
-            bloom_logger::spawn_log_stream(stream, bloom_logger::ProcessStream::Stdout(stdout));
+            bloom_logger::spawn_log_stream(
+                stream,
+                bloom_logger::ProcessStream::Stdout(stdout),
+            );
         }
 
         let stderr = child.stderr.take();
 
         if let Some(stderr) = stderr {
             let stream = self.stream;
-            bloom_logger::spawn_log_stream(stream, bloom_logger::ProcessStream::Stderr(stderr));
+            bloom_logger::spawn_log_stream(
+                stream,
+                bloom_logger::ProcessStream::Stderr(stderr),
+            );
         }
 
         self.process = Some(child);
@@ -61,15 +67,17 @@ impl Process {
     }
 
     pub fn restart(&mut self) -> Result<(), BloomError> {
-        if let Some(child) = &mut self.process {
-            if child
+        if let Some(child) = &mut self.process
+            && child
                 .try_wait()
                 .map_err(|_| BloomError::WaitOnChildFailed)?
                 .is_none()
-            {
-                child.kill().map_err(|_| BloomError::KillChildFailed)?;
-                child.wait().map_err(|_| BloomError::WaitOnChildFailed)?;
+        {
+            unsafe {
+                libc::kill(child.id() as libc::pid_t, libc::SIGTERM);
             }
+
+            child.wait().map_err(|_| BloomError::WaitOnChildFailed)?;
         }
 
         self.process = None;

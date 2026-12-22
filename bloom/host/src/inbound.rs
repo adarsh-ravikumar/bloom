@@ -18,11 +18,11 @@ pub fn handle_inbound_origin(
         }
 
         // from be, as TCP uses big endian
-        let payload_len = u32::from_be_bytes(length_buf) as usize;
+        let data_len = u32::from_be_bytes(length_buf) as usize;
 
-        println!("Command length: {payload_len}");
+        println!("Command length: {data_len}");
 
-        let mut packet_buf = vec![0u8; payload_len];
+        let mut packet_buf = vec![0u8; data_len];
         let _ = stream.read_exact(&mut packet_buf);
 
         println!("Recieved packet");

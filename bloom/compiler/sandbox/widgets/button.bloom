@@ -11,6 +11,7 @@
 
 <style>
   button {
+    display: block !important;
     background: black;
     border: none;
     border-radius: 0.25rem;

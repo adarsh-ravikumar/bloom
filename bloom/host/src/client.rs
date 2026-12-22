@@ -1,8 +1,8 @@
 use std::{io::Read, net::TcpListener};
 
 use bloom_api::{
-    BloomConnection, BloomError, ClientChannel, CommandChannel, EventChannel,
-    Packet, state::global_state,
+    BloomConnection, BloomError, ClientChannel, ClientEvent, CommandChannel,
+    EventChannel, Packet, state::global_state,
 };
 
 use crate::{
@@ -41,23 +41,30 @@ pub fn handle_client_lifecycle(
         client_channel.send(bloom_api::ClientEvent::Connected(connection));
 
         // spawn the outbound terminal handler
+        let (disconnect_tx, disconnect_rx) =
+            crossbeam_channel::bounded::<()>(1);
+
         let mut stream_handle = stream.try_clone().unwrap();
-        let client_channel_handle = client_channel.clone();
         let event_channel_handle = event_channel.clone();
 
-        std::thread::spawn(move || {
+        let outbound_handle = std::thread::spawn(move || {
             handle_outbound_terminal(
                 &mut stream_handle,
-                &client_channel_handle,
+                disconnect_rx,
                 &event_channel_handle,
             );
         });
 
-        // blocks thread until client disconnects
         handle_inbound_origin(&mut stream, &client_channel, &command_channel);
 
-        // client has disconnected
+        println!("CLIENT DISCONNECTED");
+
+        let _ = disconnect_tx.send(());
+
+        let _ = stream.shutdown(std::net::Shutdown::Both);
+        let _ = outbound_handle.join();
+
         global_state().set_client(None);
-        client_channel.send(bloom_api::ClientEvent::Disconnected);
+        client_channel.send(ClientEvent::Disconnected);
     }
 }

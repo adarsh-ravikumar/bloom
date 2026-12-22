@@ -1,14 +1,24 @@
 <script>
   export let value: number = 0;
-  export let min: number;
-  export let max: number;
-  export let step: number;
+  export let min: number = 0.0;
+  export let max: number = 100.0;
+  export let step: number = 1.0;
 
   #event
   function change (event) {
-    value = event.target.value;
+    value = parseFloat(event.target.value);
+    return {
+      min, max, step, value
+    }
   }
-
 </script>
 
-<:input type="range" {min} {max} {step} {value} on:input={change}/>
+<row gap="2rem">
+  <text><slot /></text>
+
+  <row gap="1rem">
+    <:input type="range" {min} {max} {step} {value} on:input={change}/>
+    <text>{value}%</text>
+  </row>
+</row>
+

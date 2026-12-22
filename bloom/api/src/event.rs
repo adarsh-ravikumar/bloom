@@ -6,7 +6,8 @@ use crate::{BloomError, Packet};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BloomEvent {
     pub event: String,
-    pub payload: serde_json::Value,
+    pub source: String,
+    pub data: serde_json::Value,
 }
 
 impl Packet for BloomEvent {

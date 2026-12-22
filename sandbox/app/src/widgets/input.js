@@ -4,13 +4,13 @@ import * as Bloom from "../bloom.js"
 
 export default class Input extends Bloom.Widget {
 constructor() {
-super();
+super('input');
 this.setClasses("BLOOM-INTRINSIC", "b-input");
-this.clear = this.clear.bind(this);
 this.inputField = undefined; // WIDGET BINDING
-this.value = new Bloom.State("");
+this.clear = this.clear.bind(this);
 this.change = this.change.bind(this);
-this.events = new Bloom.EventMap(["change", ]);
+this.value = new Bloom.State("");
+this.events = new Bloom.WidgetEventMap(["change", ]);
 
 }
 clear(){
@@ -24,16 +24,16 @@ const value = ((event) => {
     this.value.value = event.target.value;
   }
 )(...params);
-this.events.emit("change", value);
+this.events.emit(this.id, "change", value);
 return value;
 }
 
 get interface () {
 return {
-clear: (...args) => this.clear(...args),
 inputField: this.inputField,
-value: this.value,
+clear: (...args) => this.clear(...args),
 change: (...args) => this.change(...args),
+value: this.value,
 };
 }
 
@@ -52,5 +52,6 @@ this.inputField = w1.interface;
 this.appendChild(w1);
 
 this.setRoot(w1);
+super.build();
 }
 }
